@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 use studio_report::{
-    render_html, render_knowsphere, render_markdown, KnowsphereInput, ReportInput,
+    render_html, render_knowsphere, render_markdown, render_pdf, KnowsphereInput, ReportInput,
 };
 use studio_storage::{
     entity_stats_for_project, get_report, mark_exported, save_report, StoredReport,
@@ -136,6 +136,40 @@ pub(crate) async fn report_export_html(
     };
 
     std::fs::write(&path, render_html(&markdown)).map_err(|e| format!("写入报告失败：{e}"))?;
+
+    let storage = state.storage.lock().map_err(|e| e.to_string())?;
+    mark_exported(&storage.conn, rid, &path).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// Write a real PDF of a stored report — typeset by typst, so the export is
+/// one click with no browser and no print dialog. Latin glyphs come from the
+/// embedded fonts; CJK glyphs fall back to a CJK-capable system font.
+///
+/// Like `report_export_html` the PDF is rendered from the **stored Markdown**:
+/// one wording, one set of numbers, whatever format the user picks. The
+/// typesetting runs on the blocking pool because compiling a document is CPU
+/// work, not I/O.
+#[tauri::command]
+pub(crate) async fn report_export_pdf(
+    state: State<'_, AppState>,
+    report_id: String,
+    path: String,
+) -> Result<String, String> {
+    let rid = Uuid::parse_str(&report_id).map_err(|e| e.to_string())?;
+    let markdown = {
+        let storage = state.storage.lock().map_err(|e| e.to_string())?;
+        get_report(&storage.conn, rid)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("报告不存在：{report_id}"))?
+            .markdown
+    };
+
+    let bytes = tauri::async_runtime::spawn_blocking(move || render_pdf(&markdown))
+        .await
+        .map_err(|e| format!("PDF 排版任务失败：{e}"))?
+        .map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| format!("写入报告失败：{e}"))?;
 
     let storage = state.storage.lock().map_err(|e| e.to_string())?;
     mark_exported(&storage.conn, rid, &path).map_err(|e| e.to_string())?;

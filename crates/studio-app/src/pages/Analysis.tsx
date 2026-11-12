@@ -176,24 +176,23 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
   });
 
   /**
-   * Export the report as print-ready HTML — the PDF path.
+   * Export the report as a real PDF — one click, no browser, no print dialog.
    *
-   * The backend renders the HTML from the Markdown it already stored, so the
-   * printed file carries the same numbers as the file next to it. The paper is
-   * set to A4 in the file itself: opening it and pressing ⌘P is all that is
-   * left, which is why no print dialog is opened from here.
+   * The backend renders the PDF from the Markdown it already stored (typst
+   * typesetting, Noto CJK fonts embedded), so the printed file carries the
+   * same numbers as the Markdown file next to it, on every platform.
    */
   async function exportPdf() {
     await runExport(setExportingPdf, async () => {
       const report = await invoke<ReportMeta>("report_generate", { projectId });
       const target = await save({
-        title: "导出打印就绪 HTML（用浏览器打开后 ⌘P 存为 PDF）",
-        defaultPath: `${report.title}.html`,
-        filters: [{ name: "HTML", extensions: ["html"] }],
+        title: "导出 PDF 报告",
+        defaultPath: `${report.title}.pdf`,
+        filters: [{ name: "PDF", extensions: ["pdf"] }],
       });
       if (!target) return null; // user cancelled the dialog
-      await invoke("report_export_html", { reportId: report.report_id, path: target });
-      return `已导出打印就绪 HTML：${target}（浏览器打开后按 ⌘P 存为 PDF）`;
+      await invoke("report_export_pdf", { reportId: report.report_id, path: target });
+      return `已导出 PDF：${target}`;
     });
   }
 
@@ -329,7 +328,7 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
             onClick={exportPdf}
             disabled={exportingPdf}
             className="px-3 py-1.5 text-sm rounded-md bg-accent-soft text-accent hover:bg-accent hover:text-surface transition-colors disabled:opacity-50"
-            title="导出打印就绪 HTML：A4 排版，用浏览器打开后按 ⌘P 存为 PDF"
+            title="一键导出 PDF：typst 排版，A4，中文由系统字体渲染"
           >
             {exportingPdf ? "生成中…" : "导出 PDF"}
           </button>

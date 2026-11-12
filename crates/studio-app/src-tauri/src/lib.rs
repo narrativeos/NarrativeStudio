@@ -145,6 +145,7 @@ pub fn run() {
             commands::report::report_generate,
             commands::report::report_export,
             commands::report::report_export_html,
+            commands::report::report_export_pdf,
             commands::report::export_knowsphere
         ])
         .build(tauri::generate_context!())

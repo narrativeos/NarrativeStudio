@@ -102,7 +102,7 @@ pub fn render_html(markdown: &str) -> String {
 }
 
 /// The block kinds the report Markdown uses.
-enum Block<'a> {
+pub(crate) enum Block<'a> {
     Heading(usize, &'a str),
     Paragraph(String),
     List(Vec<&'a str>),
@@ -115,7 +115,7 @@ enum Block<'a> {
 }
 
 #[derive(Clone, Copy)]
-enum Align {
+pub(crate) enum Align {
     Left,
     Center,
     Right,
@@ -130,7 +130,7 @@ impl Align {
     }
 }
 
-fn parse_blocks(markdown: &str) -> Vec<Block<'_>> {
+pub(crate) fn parse_blocks(markdown: &str) -> Vec<Block<'_>> {
     let lines: Vec<&str> = markdown.lines().collect();
     let mut blocks = Vec::new();
     let mut index = 0;

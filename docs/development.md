@@ -370,6 +370,7 @@ Tauri Commands 按领域分组在 `studio-app/src-tauri/src/commands/`（`projec
 | `report_generate` | `{ project_id }` | `ReportMeta` | 生成 Markdown 报告并入库（复用分析缓存，见 §6.6） |
 | `report_export` | `{ report_id, path }` | `path` | 把已入库的报告写到指定路径并记录 |
 | `report_export_html` | `{ report_id, path }` | `path` | 把已入库报告的 Markdown 现渲染成打印就绪 HTML 写盘并记录路径（A4 排版，浏览器 ⌘P 存 PDF，见 §6.6） |
+| `report_export_pdf` | `{ report_id, path }` | `path` | 把已入库报告的 Markdown 经 typst 现编译成真正的 PDF 写盘并记录路径（拉丁字体内嵌、中文回退系统 CJK 字体，见 §6.6） |
 | `export_knowsphere` | `{ project_id, path }` | `path` | 渲染 `.knowsphere.json`（供 NarratSphere 消费）、按 schema 契约自检后写入指定路径（见 product-design.md §Knowsphere 导出契约） |
 
 > 上表是**已实现**的命令面。设计稿中的异步任务合约（`analyze_cancel` / `analyze_status` / `settings_get` / `settings_update`）尚未实现：当前分析命令同步返回结果（用 `async fn` + `spawn_blocking` 保证不阻塞 UI 线程），没有 `TaskId` + 事件流。
@@ -716,11 +717,11 @@ pub async fn run_analysis(&self, project_id: &str) -> Result<()> {
 - **长列表截断**：词表 15 项、其余列表 20 项，并写明「另有 N 项未列出」；表格单元格转义 `|` 与换行，避免被分析的文本破坏表格。
 - **最后一节是最终审查清单**：每项渲染成 `- [ ]`（Markdown 原生复选框）加一行触发它的数字，四组恒全列出。它不新增措辞来源，
   因此 HTML/PDF 无需第二套渲染器就带上这一节；知识球导出是图而不是报告章节，作者声音与清单都不在其中（见 §6.9）。
-- **PDF 走 HTML**：`studio_report::render_html(&markdown)` 是纯函数，把**已入库的那份 Markdown**
-  转成自包含的打印就绪 HTML（`@page` A4、CJK 字体栈、跨页重复表头、表格行不跨页，屏幕上提示按 ⌘P）。
-  它**不是第二套渲染器**：报告的措辞只活在 `markdown.rs` 一处，HTML 只是那份文本的另一种排版——
-  两处渲染必然漂移，第二列存储必然腐坏。`report_export_html` 在导出时现渲染，所以打印出来的数字
-  仍是生成那一份，之后重新分析也换不掉。真正一键产出 `.pdf` 需要内嵌 CJK 字体的排版引擎，留给 M4。
+- **PDF 直接产出 `.pdf`**：`studio_report::render_pdf(&markdown)` 用 typst 排版，把**已入库的那份 Markdown**
+  编译成真正的 PDF（`render_typst` 先转 typst 标记，A4；拉丁字体内嵌、中文回退系统 CJK 字体，无需浏览器与打印对话框）。
+  它**不是第二套渲染器**：报告的措辞只活在 `markdown.rs` 一处，typst 标记只是那份文本的另一种排版——
+  两处渲染必然漂移，第二列存储必然腐坏。`report_export_pdf` 在导出时现渲染，所以打印出来的数字
+  仍是生成那一份，之后重新分析也换不掉。`report_export_html`（打印就绪 HTML）保留为另一种导出格式。
 
 ### 6.7 词库与外部数据出处
 
