@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { entityTotal, formatFixed, formatInt, formatPercent, wordsMeasured } from "../lib/format";
+import { unionCounts, type UnionRow } from "../lib/compare";
 import { ScalesIcon } from "../components/Icon";
 import type { ProjectAnalysis, ProjectAnalysisOutcome } from "../types";
 
@@ -81,26 +82,31 @@ function Compare({ selection }: CompareProps) {
       label: "第一人称占比",
       value: (a) => formatPercent(a.voice.pronouns.first_share),
     },
+    { label: "综合评估", value: (a) => formatFixed(a.assessment.overall, 1) },
   ];
 
-  const topWords = useMemo(() => {
-    if (!data) return [];
-    const map = new Map<string, Map<string, number>>();
-    for (const a of data) {
-      for (const [word, count] of a.t0.top_words) {
-        if (!map.has(word)) map.set(word, new Map());
-        map.get(word)!.set(a.project_id, count);
-      }
-    }
-    return Array.from(map.entries())
-      .map(([word, perProject]) => ({
-        word,
-        perProject,
-        max: Math.max(...Array.from(perProject.values())),
-      }))
-      .sort((a, b) => b.max - a.max)
-      .slice(0, 20);
-  }, [data]);
+  // Each list compared is a project's own top-N table. A word a project did
+  // not report is not a zero — it ranked below that project's cut — so the
+  // cells distinguish the two.
+  const topWords = useMemo(
+    () =>
+      unionCounts(
+        (data ?? []).map((a) => ({ projectId: a.project_id, counts: a.t0.top_words })),
+        20
+      ),
+    [data]
+  );
+  const topPunctuation = useMemo(
+    () =>
+      unionCounts(
+        (data ?? []).map((a) => ({
+          projectId: a.project_id,
+          counts: a.t0.top_punctuation ?? [],
+        })),
+        12
+      ),
+    [data]
+  );
 
   return (
     <div>
@@ -183,31 +189,62 @@ function Compare({ selection }: CompareProps) {
                 </table>
               </div>
 
-              <section>
-                <h3 className="text-sm font-medium text-text-muted mb-2">
-                  Top Words（跨项目）
-                </h3>
-                <div className="space-y-1">
-                  {topWords.map(({ word, perProject }) => (
-                    <div
-                      key={word}
-                      className="flex items-center gap-3 text-xs px-3 py-1.5 bg-surface-alt rounded"
-                    >
-                      <span className="w-32 shrink-0 truncate">{word}</span>
-                      {data.map((a) => (
-                        <span key={a.project_id} className="text-text-muted">
-                          {a.name}: {perProject.get(a.project_id) ?? 0}
-                        </span>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              </section>
+              <UnionList
+                title="高频词（跨项目 Top 20）"
+                rows={topWords}
+                projects={data}
+                note="计数来自各项目自己的高频词表；“—”表示该词未进入该项目的前列，并非没有使用。"
+              />
+              {topPunctuation.length > 0 && (
+                <UnionList
+                  title="高频标点（跨项目 Top 12）"
+                  rows={topPunctuation}
+                  projects={data}
+                  note="标点已从词频中分出单独统计；“—”表示该项目未报告此标点。"
+                />
+              )}
             </div>
           )}
         </>
       )}
     </div>
+  );
+}
+
+function UnionList({
+  title,
+  note,
+  rows,
+  projects,
+}: {
+  title: string;
+  note: string;
+  rows: UnionRow[];
+  projects: ProjectAnalysis[];
+}) {
+  return (
+    <section>
+      <h3 className="text-sm font-medium text-text-muted mb-2">{title}</h3>
+      <div className="space-y-1">
+        {rows.map((row) => (
+          <div
+            key={row.label}
+            className="flex items-center gap-3 text-xs px-3 py-1.5 bg-surface-alt rounded"
+          >
+            <span className="w-32 shrink-0 truncate">{row.label}</span>
+            {projects.map((a) => (
+              <span key={a.project_id} className="text-text-muted">
+                {a.name}:{" "}
+                {row.perProject.has(a.project_id)
+                  ? formatInt(row.perProject.get(a.project_id)!)
+                  : "—"}
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+      <p className="text-xs text-text-muted mt-2">{note}</p>
+    </section>
   );
 }
 

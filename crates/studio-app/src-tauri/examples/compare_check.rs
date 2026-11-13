@@ -288,22 +288,28 @@ fn main() {
         println!("{:<10}{}", label, values.join(""));
     }
 
-    // Top-word comparison, the same union-by-max the page builds (top_words is
-    // truncated to 50 per book, so this is a union of the two top-50 lists).
-    let mut freq: std::collections::HashMap<String, Vec<u32>> = std::collections::HashMap::new();
+    // Top-word comparison, the same union-by-max the page builds (top_words
+    // is truncated to 50 per book, so a word a book did not report is not a
+    // zero — it ranked below that book's cut, and prints as “—”).
+    let mut freq: std::collections::HashMap<String, Vec<Option<u32>>> =
+        std::collections::HashMap::new();
     for (bi, (_, b)) in books.iter().enumerate() {
         for (w, c) in &b.t0.top_words {
-            let e = freq.entry(w.clone()).or_insert_with(|| vec![0; books.len()]);
-            e[bi] = *c;
+            let e = freq.entry(w.clone()).or_insert_with(|| vec![None; books.len()]);
+            e[bi] = Some(*c);
         }
     }
+    let max_of = |cs: &[Option<u32>]| cs.iter().filter_map(|c| *c).max().unwrap_or(0);
     let mut words: Vec<_> = freq.into_iter().collect();
-    words.sort_by_key(|(_, cs)| std::cmp::Reverse(cs.iter().copied().max().unwrap_or(0)));
-    println!("\n== 高频词 Top 20（各书计数）==");
+    words.sort_by(|a, b| max_of(&b.1).cmp(&max_of(&a.1)).then_with(|| a.0.cmp(&b.0)));
+    println!("\n== 高频词 Top 20（各书计数；— = 未进该书前列）==");
     for (w, cs) in words.iter().take(20) {
         let line = cs
             .iter()
-            .map(|c| format!("{c:>14}"))
+            .map(|c| match c {
+                Some(c) => format!("{c:>14}"),
+                None => format!("{:>14}", "—"),
+            })
             .collect::<Vec<_>>()
             .join("");
         println!("{w:<12}{line}");
@@ -320,6 +326,29 @@ fn main() {
             .collect::<Vec<_>>()
             .join(" ");
         println!("\n== 标点（{name}）== 共 {} 处: {top}", b.t0.punctuation_count);
+    }
+
+    let mut pfreq: std::collections::HashMap<String, Vec<Option<u32>>> =
+        std::collections::HashMap::new();
+    for (bi, (_, b)) in books.iter().enumerate() {
+        for (p, c) in &b.t0.top_punctuation {
+            let e = pfreq.entry(p.clone()).or_insert_with(|| vec![None; books.len()]);
+            e[bi] = Some(*c);
+        }
+    }
+    let mut marks: Vec<_> = pfreq.into_iter().collect();
+    marks.sort_by(|a, b| max_of(&b.1).cmp(&max_of(&a.1)).then_with(|| a.0.cmp(&b.0)));
+    println!("\n== 高频标点 Top 12（各书计数）==");
+    for (p, cs) in marks.iter().take(12) {
+        let line = cs
+            .iter()
+            .map(|c| match c {
+                Some(c) => format!("{c:>14}"),
+                None => format!("{:>14}", "—"),
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        println!("{p:<12}{line}");
     }
 
     let _ = std::fs::remove_file(&db_path);
