@@ -19,6 +19,34 @@ export function seriesColor(index: number): string {
   return SERIES_PALETTE[index % SERIES_PALETTE.length];
 }
 
+/**
+ * Re-space a segment curve onto the progress axis: each point sits at the
+ * middle of its segment's share of the book, so a 60-segment book and a
+ * 24-segment book describe the same 0–100% road. Segment counts differ
+ * between books — and between the same book's dimensions after chunking —
+ * and index-based alignment would silently compare different places.
+ */
+export function normalizeCurve(
+  points: { char_count: number; label: string; value: number }[]
+): { x: number; label: string; value: number }[] {
+  const total = points.reduce((s, p) => s + p.char_count, 0);
+  if (total === 0) {
+    // No sizes to go by: fall back to even spacing, which says "in order"
+    // without pretending to know where anything sits.
+    return points.map((p, i) => ({
+      x: points.length === 1 ? 0.5 : i / (points.length - 1),
+      label: p.label,
+      value: p.value,
+    }));
+  }
+  let cum = 0;
+  return points.map((p) => {
+    const x = (cum + p.char_count / 2) / total;
+    cum += p.char_count;
+    return { x, label: p.label, value: p.value };
+  });
+}
+
 /** One project's polygon in the overlaid assessment radar. */
 export interface RadarSeries {
   name: string;

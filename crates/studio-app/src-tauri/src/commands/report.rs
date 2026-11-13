@@ -292,6 +292,14 @@ fn compare_entry(a: &crate::commands::analyze::ProjectAnalysis) -> CompareProjec
         sentence_cv: a.voice.sentence_cv,
         clauses_per_sentence: a.voice.clauses_per_sentence,
         first_share: a.voice.pronouns.first_share,
+        dialogue_share: a.dialogue.dialogue_share,
+        longest_dialogue_unit: a.dialogue.longest_unit,
+        cliche_hits: a.cliche.total_hits,
+        conflict_density: a.conflict.density,
+        tension_stdev: a.pacing.tension_stdev,
+        pace_score: a.pacing.pace_score,
+        coherence_score: a.plot.coherence_score,
+        env_density: a.setting.env_density,
         overall: a.assessment.overall,
         dimensions: a
             .assessment

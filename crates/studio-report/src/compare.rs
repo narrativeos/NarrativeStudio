@@ -27,6 +27,16 @@ pub struct CompareProject<'a> {
     pub sentence_cv: f64,
     pub clauses_per_sentence: f64,
     pub first_share: f64,
+    // The narrative group the page's 叙事 rows show: what the story is made
+    // of, not how it is written.
+    pub dialogue_share: f64,
+    pub longest_dialogue_unit: u32,
+    pub cliche_hits: u32,
+    pub conflict_density: f64,
+    pub tension_stdev: f64,
+    pub pace_score: f64,
+    pub coherence_score: f64,
+    pub env_density: f64,
     pub overall: f64,
     /// `(key, label, score)` — keys align one project's dimensions to the
     /// first project's axes, the same way the overlaid radar aligns them.
@@ -65,6 +75,7 @@ pub fn render_compare_markdown(input: &CompareInput) -> String {
     }
     write_assessment(&mut out, &input.projects);
     write_metrics(&mut out, &input.projects);
+    write_narrative(&mut out, &input.projects);
     write_union(
         &mut out,
         "高频词",
@@ -163,6 +174,38 @@ fn write_metrics(out: &mut String, projects: &[CompareProject]) {
     out.push('\n');
 }
 
+/// The narrative group, its own table like the page's own 叙事 group: these
+/// measure what a story is made of, and mixing them into the core-metric
+/// table would bury the 体量/笔法 rows the export started with.
+fn write_narrative(out: &mut String, projects: &[CompareProject]) {
+    out.push_str("## 叙事指标\n\n");
+    out.push_str(&header("指标", projects));
+    let rows: Vec<(&str, Vec<String>)> = vec![
+        (
+            "对话占比",
+            projects.iter().map(|p| format!("{:.0}%", p.dialogue_share * 100.0)).collect(),
+        ),
+        (
+            "最长对话单元",
+            projects.iter().map(|p| fmt_int(p.longest_dialogue_unit as u64)).collect(),
+        ),
+        ("陈词命中", projects.iter().map(|p| fmt_int(p.cliche_hits as u64)).collect()),
+        ("冲突密度", projects.iter().map(|p| format!("{:.1}", p.conflict_density)).collect()),
+        ("张力离散", projects.iter().map(|p| format!("{:.1}", p.tension_stdev)).collect()),
+        ("节奏评分", projects.iter().map(|p| format!("{:.1}", p.pace_score)).collect()),
+        ("剧情连贯", projects.iter().map(|p| format!("{:.1}", p.coherence_score)).collect()),
+        ("场景密度", projects.iter().map(|p| format!("{:.1}", p.env_density)).collect()),
+    ];
+    for (label, cells) in rows {
+        out.push_str(&format!("| {label} |"));
+        for cell in cells {
+            out.push_str(&format!(" {cell} |"));
+        }
+        out.push('\n');
+    }
+    out.push('\n');
+}
+
 /// Union of the projects' own top-N lists, one column each. A project that
 /// never reported a label prints “—”, not 0: absence here means “below this
 /// project's own cut”, which is a different fact from “unused”.
@@ -248,6 +291,14 @@ mod tests {
             sentence_cv: 1.17,
             clauses_per_sentence: 3.16,
             first_share: 0.54,
+            dialogue_share: 0.18,
+            longest_dialogue_unit: 420,
+            cliche_hits: 37,
+            conflict_density: 4.2,
+            tension_stdev: 12.5,
+            pace_score: 71.3,
+            coherence_score: 88.0,
+            env_density: 9.6,
             overall: 82.8,
             dimensions: vec![("conflict".into(), "冲突".into(), 70.0)],
             top_words: vec![("的".into(), 7916), ("出版".into(), 6207)],
@@ -277,6 +328,9 @@ mod tests {
         assert!(de < pub_row);
         // Dimensions align by key: 书B lacks the conflict axis.
         assert!(md.contains("| 冲突 | 70.0 | — |"), "{md}");
+        // The narrative group renders too.
+        assert!(md.contains("## 叙事指标"), "{md}");
+        assert!(md.contains("| 对话占比 | 18% | 18% |"), "{md}");
     }
 
     #[test]

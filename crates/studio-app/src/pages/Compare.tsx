@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { entityTotal, formatFixed, formatInt, formatPercent, wordsMeasured } from "../lib/format";
-import { unionCounts, radarSeries, seriesColor, type UnionRow } from "../lib/compare";
+import { unionCounts, radarSeries, seriesColor, normalizeCurve, type UnionRow } from "../lib/compare";
 import { ScalesIcon } from "../components/Icon";
 import RadarChart from "../components/charts/RadarChart";
+import LineChart from "../components/charts/LineChart";
 import type { ProjectAnalysis, ProjectAnalysisOutcome } from "../types";
 
 interface CompareProps {
@@ -193,7 +194,91 @@ function Compare({ selection }: CompareProps) {
         },
       ],
     },
+    {
+      // What the story is made of, not how it is written: the narrative
+      // dimensions the engine already scores per project. These are raw
+      // measurements, not the assessment's quality scores — a book can be
+      // dialogue-heavy without that being good or bad.
+      title: "叙事",
+      items: [
+        {
+          label: "对话占比",
+          value: (a) => formatPercent(a.dialogue.dialogue_share),
+          num: (a) => a.dialogue.dialogue_share,
+        },
+        {
+          label: "最长对话单元",
+          value: (a) => formatInt(a.dialogue.longest_unit),
+          num: (a) => a.dialogue.longest_unit,
+        },
+        {
+          label: "陈词命中",
+          value: (a) => formatInt(a.cliche.total_hits),
+          num: (a) => a.cliche.total_hits,
+        },
+        {
+          label: "冲突密度",
+          value: (a) => formatFixed(a.conflict.density, 1),
+          num: (a) => a.conflict.density,
+        },
+        {
+          label: "张力离散",
+          value: (a) => formatFixed(a.pacing.tension_stdev, 1),
+          num: (a) => a.pacing.tension_stdev,
+        },
+        {
+          label: "节奏评分",
+          value: (a) => formatFixed(a.pacing.pace_score, 1),
+          num: (a) => a.pacing.pace_score,
+        },
+        {
+          label: "剧情连贯",
+          value: (a) => formatFixed(a.plot.coherence_score, 1),
+          num: (a) => a.plot.coherence_score,
+        },
+        {
+          label: "场景密度",
+          value: (a) => formatFixed(a.setting.env_density, 1),
+          num: (a) => a.setting.env_density,
+        },
+      ],
+    },
   ];
+
+  // The two curves worth overlaying: tension and dialogue share, both defined
+  // per segment on a shared vertical scale. Books cut their segments
+  // differently, so each curve is re-spaced onto the progress axis before the
+  // lines go into one chart — segment numbers would compare different places.
+  const tensionCurves = useMemo(
+    () =>
+      (data ?? []).map((a, i) => ({
+        name: a.name,
+        color: seriesColor(i),
+        points: normalizeCurve(
+          a.pacing.points.map((p) => ({
+            char_count: p.char_count,
+            label: p.section,
+            value: p.tension / 100,
+          }))
+        ),
+      })),
+    [data]
+  );
+  const dialogueCurves = useMemo(
+    () =>
+      (data ?? []).map((a, i) => ({
+        name: a.name,
+        color: seriesColor(i),
+        points: normalizeCurve(
+          a.dialogue.points.map((p) => ({
+            char_count: p.char_count,
+            label: p.section,
+            value: p.share,
+          }))
+        ),
+      })),
+    [data]
+  );
 
   // Each list compared is a project's own top-N table. A word a project did
   // not report is not a zero — it ranked below that project's cut — so the
@@ -411,6 +496,23 @@ function Compare({ selection }: CompareProps) {
                     </tbody>
                   </table>
                 </div>
+              </section>
+
+              <section className="p-4 bg-surface-alt rounded-lg border border-line">
+                <h3 className="text-sm font-medium text-text-muted mb-3">曲线对比</h3>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div>
+                    <h4 className="text-xs text-text-secondary mb-1">张力曲线</h4>
+                    <LineChart series={tensionCurves} label="张力" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs text-text-secondary mb-1">对话占比曲线</h4>
+                    <LineChart series={dialogueCurves} label="对话占比" />
+                  </div>
+                </div>
+                <p className="text-xs text-text-muted mt-3">
+                  横轴为全书篇幅进度：各项目的分段不同，曲线按字符进度重新对齐后再叠加，同一竖线读到的是同一进度处的取值。
+                </p>
               </section>
 
               <UnionBars

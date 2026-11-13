@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { radarSeries, seriesColor, unionCounts } from "./compare";
+import { normalizeCurve, radarSeries, seriesColor, unionCounts } from "./compare";
 
 describe("seriesColor", () => {
   it("gives distinct colors and cycles past the palette", () => {
@@ -85,3 +85,27 @@ describe("unionCounts", () => {
     expect(unionCounts([{ projectId: "a", counts: [] }], 20)).toEqual([]);
   });
 });
+
+describe("normalizeCurve", () => {
+  it("places each point at its segment's middle on the progress axis", () => {
+    const pts = normalizeCurve([
+      { char_count: 100, label: "一", value: 0.2 },
+      { char_count: 300, label: "二", value: 0.8 },
+    ]);
+    expect(pts[0].x).toBeCloseTo(0.125, 6); // 100/2 over 400
+    expect(pts[1].x).toBeCloseTo(0.625, 6); // (100 + 300/2) over 400
+  });
+
+  it("spaces evenly when sizes are missing", () => {
+    const pts = normalizeCurve([
+      { char_count: 0, label: "一", value: 0 },
+      { char_count: 0, label: "二", value: 1 },
+    ]);
+    expect(pts.map((p) => p.x)).toEqual([0, 1]);
+  });
+
+  it("centers a single point", () => {
+    expect(normalizeCurve([{ char_count: 5, label: "全", value: 0.5 }])[0].x).toBe(0.5);
+  });
+});
+
