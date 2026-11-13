@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { entityTotal, formatFixed, formatInt, formatPercent, wordsMeasured } from "../lib/format";
 import { unionCounts, type UnionRow } from "../lib/compare";
@@ -10,44 +10,58 @@ interface CompareProps {
 }
 
 function Compare({ selection }: CompareProps) {
-  // Results and errors are tagged with the selection signature they belong to.
-  // That removes the need for a synchronous reset inside the effect (which
-  // caused cascading renders) and makes it impossible for a stale response
-  // from a previous selection to render under the current one.
+  // Analysis runs only when the user asks for it: ticking projects is cheap,
+  // running a full analysis bundle over several big books is not. A run is
+  // tagged with the selection signature it was started for, so a stale
+  // response from an earlier run can never render under a newer one, and
+  // changing the selection after a run marks the results stale instead of
+  // silently re-analyzing.
+  const [run, setRun] = useState<{ id: string; key: string } | null>(null);
   const [result, setResult] = useState<{
-    key: string;
+    id: string;
     outcomes: ProjectAnalysisOutcome[];
   } | null>(null);
-  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
 
   const selectedIds = useMemo(() => Array.from(selection), [selection]);
   const depKey = selectedIds.join(",");
   const enoughSelected = selectedIds.length >= 2;
 
+  // Monotonic counter so clicking 开始对比 again on an unchanged selection
+  // starts a fresh run instead of being a no-op on the effect dependency.
+  const nonce = useRef(0);
+  const startRun = () => {
+    nonce.current += 1;
+    setRun({ id: `${depKey}#${nonce.current}`, key: depKey });
+  };
+
   useEffect(() => {
-    if (!enoughSelected) return;
-    const projectIds = depKey.split(",");
+    if (!run) return;
+    const runId = run.id;
+    const projectIds = run.key.split(",");
     let cancelled = false;
-    async function run() {
+    async function doRun() {
       try {
         const outcomes = await invoke<ProjectAnalysisOutcome[]>("analyze_projects", {
           projectIds,
         });
-        if (!cancelled) setResult({ key: depKey, outcomes });
+        if (!cancelled) setResult({ id: runId, outcomes });
       } catch (e) {
-        if (!cancelled) setFailure({ key: depKey, message: String(e) });
+        if (!cancelled) setFailure({ id: runId, message: String(e) });
       }
     }
-    run();
+    doRun();
     return () => {
       cancelled = true;
     };
-  }, [depKey, enoughSelected]);
+  }, [run]);
 
-  const outcomes = result?.key === depKey ? result.outcomes : null;
-  const error = failure?.key === depKey ? failure.message : null;
-  const loading =
-    enoughSelected && result?.key !== depKey && failure?.key !== depKey;
+  const outcomes = run && result?.id === run.id ? result.outcomes : null;
+  const error = run && failure?.id === run.id ? failure.message : null;
+  const running = run !== null && result?.id !== run.id && failure?.id !== run.id;
+  // The selection moved on since the results were computed: the results
+  // stand, but they describe a different set of projects now.
+  const stale = run !== null && run.key !== depKey;
   // One project's failure no longer voids the batch: the columns that could
   // answer are shown, and the ones that could not are named below.
   const data = outcomes
@@ -110,15 +124,26 @@ function Compare({ selection }: CompareProps) {
 
   return (
     <div>
-      <div className="mb-4">
-        <h2 className="flex items-center gap-2 text-xl font-semibold">
-          <ScalesIcon className="h-5 w-5" />
-          多项目对比
-        </h2>
-        <p className="text-xs text-text-muted mt-1">
-          已选 {selection.size} 个项目
-          {selection.size < 2 ? "（请从左侧勾选至少 2 个）" : ""}
-        </p>
+      <div className="mb-4 flex items-end justify-between">
+        <div>
+          <h2 className="flex items-center gap-2 text-xl font-semibold">
+            <ScalesIcon className="h-5 w-5" />
+            多项目对比
+          </h2>
+          <p className="text-xs text-text-muted mt-1">
+            已选 {selection.size} 个项目
+            {selection.size < 2 ? "（请从左侧勾选至少 2 个）" : ""}
+          </p>
+        </div>
+        {enoughSelected && (
+          <button
+            onClick={startRun}
+            disabled={running}
+            className="px-4 py-2 bg-accent-soft text-accent rounded-md hover:bg-accent hover:text-surface transition-colors disabled:opacity-50"
+          >
+            {running ? "分析中…" : run ? "重新对比" : "开始对比"}
+          </button>
+        )}
       </div>
 
       {selection.size < 2 ? (
@@ -128,9 +153,21 @@ function Compare({ selection }: CompareProps) {
           </p>
           <p>从左侧勾选至少 2 个项目进行对比。</p>
         </div>
+      ) : !run ? (
+        <div className="text-center py-12 text-text-muted">
+          <p className="mb-4 flex justify-center">
+            <ScalesIcon className="h-12 w-12" />
+          </p>
+          <p>已勾选 {selection.size} 个项目，点击「开始对比」开始分析。</p>
+        </div>
       ) : (
         <>
-          {loading && <div className="text-text-muted mb-4">分析中…</div>}
+          {running && <div className="text-text-muted mb-4">分析中…</div>}
+          {stale && !running && (
+            <div className="text-warn mb-4 text-sm">
+              所选项目已变更，点击「开始对比」更新结果。
+            </div>
+          )}
           {error && (
             <div className="text-bad mb-4">
               <p>对比失败：</p>
