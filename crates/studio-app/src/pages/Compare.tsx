@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
 import { entityTotal, formatFixed, formatInt, formatPercent, wordsMeasured } from "../lib/format";
 import { unionCounts, radarSeries, seriesColor, type UnionRow } from "../lib/compare";
 import { ScalesIcon } from "../components/Icon";
@@ -31,6 +32,8 @@ function Compare({ selection }: CompareProps) {
     outcomes: ProjectAnalysisOutcome[];
   } | null>(null);
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportMsg, setExportMsg] = useState<string | null>(null);
 
   const selectedIds = useMemo(() => Array.from(selection), [selection]);
   const depKey = selectedIds.join(",");
@@ -43,6 +46,40 @@ function Compare({ selection }: CompareProps) {
     nonce.current += 1;
     setRun({ id: `${depKey}#${nonce.current}`, key: depKey });
   };
+
+  /**
+   * Export the comparison as Markdown, the same two steps as the analysis
+   * report: generate first, then ask where to save — a cancelled dialog costs
+   * nothing, and the file is rendered by the same code path that produced
+   * what is on screen. The projects are the run's, not the current
+   * selection's: the file matches the results being looked at, even when the
+   * checkboxes have since moved on.
+   */
+  async function exportReport() {
+    if (!run) return;
+    setExporting(true);
+    setExportMsg(null);
+    try {
+      const report = await invoke<{ title: string; markdown: string }>(
+        "compare_report_generate",
+        { projectIds: run.key.split(",") }
+      );
+      const target = await save({
+        defaultPath: `${report.title}.md`,
+        filters: [{ name: "Markdown", extensions: ["md"] }],
+      });
+      if (!target) {
+        setExporting(false);
+        return; // user cancelled the dialog
+      }
+      await invoke("write_text_file", { path: target, contents: report.markdown });
+      setExportMsg(`已导出：${target}`);
+    } catch (e) {
+      setExportMsg(`导出失败：${String(e)}`);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   useEffect(() => {
     if (!run) return;
@@ -188,16 +225,29 @@ function Compare({ selection }: CompareProps) {
             {selection.size < 2 ? "（请从左侧勾选至少 2 个）" : ""}
           </p>
         </div>
-        {enoughSelected && (
-          <button
-            onClick={startRun}
-            disabled={running}
-            className="px-4 py-2 bg-accent-soft text-accent rounded-md hover:bg-accent hover:text-surface transition-colors disabled:opacity-50"
-          >
-            {running ? "分析中…" : run ? "重新对比" : "开始对比"}
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {data && data.length >= 2 && (
+            <button
+              onClick={exportReport}
+              disabled={exporting}
+              className="px-4 py-2 bg-surface-alt text-text rounded-md border border-line hover:bg-fill transition-colors disabled:opacity-50"
+            >
+              {exporting ? "导出中…" : "导出报告"}
+            </button>
+          )}
+          {enoughSelected && (
+            <button
+              onClick={startRun}
+              disabled={running}
+              className="px-4 py-2 bg-accent-soft text-accent rounded-md hover:bg-accent hover:text-surface transition-colors disabled:opacity-50"
+            >
+              {running ? "分析中…" : run ? "重新对比" : "开始对比"}
+            </button>
+          )}
+        </div>
       </div>
+
+      {exportMsg && <div className="text-xs text-text-muted mb-4">{exportMsg}</div>}
 
       {selection.size < 2 ? (
         <div className="text-center py-12 text-text-muted">

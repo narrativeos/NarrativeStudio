@@ -3,7 +3,8 @@
 
 use serde::Serialize;
 use studio_report::{
-    render_html, render_knowsphere, render_markdown, render_pdf, KnowsphereInput, ReportInput,
+    render_compare_markdown, render_html, render_knowsphere, render_markdown, render_pdf,
+    CompareInput, CompareProject, KnowsphereInput, ReportInput,
 };
 use studio_storage::{
     entity_stats_for_project, get_report, mark_exported, save_report, StoredReport,
@@ -227,5 +228,86 @@ pub(crate) async fn export_knowsphere(
     }
 
     std::fs::write(&path, doc.serialize()).map_err(|e| format!("写入知识球文件失败：{e}"))?;
+    Ok(path)
+}
+
+/// A generated comparison: enough for the UI to name the file sensibly and
+/// show what it is about to save.
+#[derive(Debug, Clone, Serialize)]
+pub struct CompareReportMeta {
+    pub title: String,
+    pub markdown: String,
+}
+
+/// Generate the Markdown of a cross-project comparison.
+///
+/// Not persisted: the reports table belongs to one project, and a comparison
+/// is a view over several. The numbers come from the same cached analyses the
+/// Compare page reads, so the file matches the screen; a project that cannot
+/// be analyzed is named inside the file rather than silently dropped, and
+/// fewer than two usable analyses is an error, not a one-column report.
+#[tauri::command]
+pub(crate) async fn compare_report_generate(
+    state: State<'_, AppState>,
+    project_ids: Vec<String>,
+) -> Result<CompareReportMeta, String> {
+    let mut analyses = Vec::new();
+    let mut failed = Vec::new();
+    for id in &project_ids {
+        match analyze_project_inner(&state, id, false) {
+            Ok((analysis, _)) => analyses.push(analysis),
+            Err(e) => failed.push(format!("{id}：{e}")),
+        }
+    }
+    if analyses.len() < 2 {
+        return Err("至少需要两个项目分析成功才能生成对比报告".into());
+    }
+    let generated_at = chrono::Utc::now();
+    let projects: Vec<_> = analyses.iter().map(compare_entry).collect();
+    let markdown = render_compare_markdown(&CompareInput {
+        generated_at,
+        projects,
+        failed,
+    });
+    Ok(CompareReportMeta {
+        title: format!("多项目对比报告 {}", generated_at.format("%Y-%m-%d")),
+        markdown,
+    })
+}
+
+/// The analysis → view-model projection the compare renderer asks for: only
+/// the fields the Compare page actually shows, read straight from the struct.
+fn compare_entry(a: &crate::commands::analyze::ProjectAnalysis) -> CompareProject<'_> {
+    CompareProject {
+        name: &a.name,
+        measured: a.t0.token_source != "none",
+        word_count: a.t0.word_count,
+        punctuation_count: a.t0.punctuation_count as u64,
+        block_count: a.t0.block_count as u64,
+        section_count: a.t1.section_count as u64,
+        entities: a.t0.entity_counts.iter().map(|(_, c)| *c as u64).sum(),
+        entities_measured: a.setting.places_measured,
+        noun_signals: a.t0.noun_signal_count as u64,
+        avg_sentence_length: a.t0.avg_sentence_length,
+        sentence_cv: a.voice.sentence_cv,
+        clauses_per_sentence: a.voice.clauses_per_sentence,
+        first_share: a.voice.pronouns.first_share,
+        overall: a.assessment.overall,
+        dimensions: a
+            .assessment
+            .dimensions
+            .iter()
+            .map(|d| (d.key.clone(), d.label.clone(), d.score))
+            .collect(),
+        top_words: a.t0.top_words.clone(),
+        top_punctuation: a.t0.top_punctuation.clone(),
+    }
+}
+
+/// Write plain text the UI already rendered — the save step for products that
+/// are not persisted reports, like the comparison Markdown.
+#[tauri::command]
+pub(crate) async fn write_text_file(path: String, contents: String) -> Result<String, String> {
+    std::fs::write(&path, contents).map_err(|e| format!("写入文件失败：{e}"))?;
     Ok(path)
 }

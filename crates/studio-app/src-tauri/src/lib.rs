@@ -144,6 +144,8 @@ pub fn run() {
             commands::analyze::load_document_cmd,
             commands::report::report_generate,
             commands::report::report_export,
+            commands::report::compare_report_generate,
+            commands::report::write_text_file,
             commands::report::report_export_html,
             commands::report::report_export_pdf,
             commands::report::export_knowsphere

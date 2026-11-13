@@ -25,6 +25,10 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (cmd: string, args?: unknown) => invokeMock(cmd, args),
 }));
 
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  save: async () => null,
+}));
+
 let root: Root | undefined;
 const host = document.createElement("div");
 document.body.append(host);
