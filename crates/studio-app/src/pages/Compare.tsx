@@ -61,6 +61,10 @@ function Compare({ selection }: CompareProps) {
       label: "词数",
       value: (a) => (wordsMeasured(a.t0) ? formatInt(a.t0.word_count) : "未测量"),
     },
+    {
+      label: "标点",
+      value: (a) => (wordsMeasured(a.t0) ? formatInt(a.t0.punctuation_count ?? 0) : "未测量"),
+    },
     { label: "文本块", value: (a) => formatInt(a.t0.block_count) },
     { label: "段落数", value: (a) => formatInt(a.t1.section_count) },
     {

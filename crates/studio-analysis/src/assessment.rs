@@ -271,6 +271,8 @@ mod tests {
             char_count: 900,
             block_count: 10,
             top_words: vec![],
+            punctuation_count: 0,
+            top_punctuation: vec![],
             pos_distribution: vec![],
             entity_counts: vec![],
             top_entities: vec![],

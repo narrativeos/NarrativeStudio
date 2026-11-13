@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use studio_core::document::{DocumentData, Token};
 use studio_core::entity::EntityCategory;
 
-use crate::text::{is_cjk, split_sentences, visible_char_count};
+use crate::text::{is_cjk, is_punctuation_char, split_sentences, visible_char_count};
 use crate::Result;
 
 /// A frequently repeated phrase (consecutive token n-gram).
@@ -30,10 +30,21 @@ pub struct Readability {
 /// Complete T0 statistics output.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct T0Stats {
+    /// Segmented tokens minus punctuation: the vocabulary of the text. The
+    /// marks themselves are counted in `punctuation_count` instead — a comma
+    /// is ink on the page, not a word.
     pub word_count: u64,
     pub char_count: u64,
     pub block_count: u32,
     pub top_words: Vec<(String, u32)>,
+    /// Punctuation tokens held out of `top_words`, counted on their own. Like
+    /// the other token-derived numbers, 0 with `token_source: "none"` means
+    /// not measured. Defaulted so a row cached before this field existed
+    /// still reads.
+    #[serde(default)]
+    pub punctuation_count: u32,
+    #[serde(default)]
+    pub top_punctuation: Vec<(String, u32)>,
     pub pos_distribution: Vec<(String, u32)>,
     pub entity_counts: Vec<(String, u32)>,
     pub top_entities: Vec<(String, u32)>,
@@ -75,22 +86,43 @@ fn default_token_source() -> String {
     "nlp".to_string()
 }
 
+/// A token that carries no word: nothing in it is alphanumeric and at least
+/// one character is punctuation or a symbol. Digits count as alphanumeric, so
+/// `2024` stays a word; `，` and `>` do not.
+fn is_punctuation_token(token: &Token) -> bool {
+    !token.text.chars().any(|c| c.is_alphanumeric())
+        && token.text.chars().any(is_punctuation_char)
+}
+
 /// Run all T0 statistical analyses on the given document.
 pub fn run_t0_analysis(doc: &DocumentData) -> Result<T0Stats> {
-    let word_count = doc.total_word_count;
+    let total_tokens = doc.total_word_count;
     let char_count = doc.total_char_count;
     let block_count = doc.blocks.len() as u32;
 
+    // Punctuation is split out of the word frequency: exports that hand the
+    // segmentation straight through (hanlp_v2) tokenize ，、。（） as words,
+    // and they outrank 出版 in any book.
     let mut word_freq: HashMap<String, u32> = HashMap::new();
+    let mut punct_freq: HashMap<String, u32> = HashMap::new();
     for block in &doc.blocks {
         for token in &block.tokens {
             let lower = token.text.to_lowercase();
-            *word_freq.entry(lower).or_insert(0) += 1;
+            if is_punctuation_token(token) {
+                *punct_freq.entry(lower).or_insert(0) += 1;
+            } else {
+                *word_freq.entry(lower).or_insert(0) += 1;
+            }
         }
     }
+    let punctuation_count: u32 = punct_freq.values().sum();
+    let word_count = total_tokens.saturating_sub(punctuation_count as u64);
     let mut top_words: Vec<(String, u32)> = word_freq.into_iter().collect();
     top_words.sort_by_key(|a| std::cmp::Reverse(a.1));
     top_words.truncate(50);
+    let mut top_punctuation: Vec<(String, u32)> = punct_freq.into_iter().collect();
+    top_punctuation.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    top_punctuation.truncate(30);
 
     let mut pos_dist: HashMap<String, u32> = HashMap::new();
     for block in &doc.blocks {
@@ -216,6 +248,8 @@ pub fn run_t0_analysis(doc: &DocumentData) -> Result<T0Stats> {
         char_count,
         block_count,
         top_words,
+        punctuation_count,
+        top_punctuation,
         pos_distribution,
         entity_counts,
         top_entities,
@@ -565,6 +599,58 @@ mod tests {
         let stats = run_t0_analysis(&doc).unwrap();
         assert_eq!(stats.top_words[0].0, "the");
         assert_eq!(stats.top_words[0].1, 3);
+    }
+
+    #[test]
+    fn test_t0_punctuation_counted_separately() {
+        // hanlp_v2 exports tokenize punctuation; it must leave the word table
+        // and be counted on its own instead.
+        let mk = |text: &str, span: (usize, usize)| Token {
+            text: text.into(),
+            pos: "w".into(),
+            confidence: 1.0,
+            span,
+            source: "test".into(),
+        };
+        let block = SemanticBlock {
+            source_block_id: "blk-1".into(),
+            content: "出版学，是研究出版活动的。>2024".into(),
+            section_path: String::new(),
+            block_type: "paragraph".into(),
+            title: None,
+            tokens: vec![
+                mk("出版学", (0, 3)),
+                mk("，", (3, 4)),
+                mk("是", (4, 5)),
+                mk("研究", (5, 7)),
+                mk("出版", (7, 9)),
+                mk("活动", (9, 11)),
+                mk("的", (11, 12)),
+                mk("。", (12, 13)),
+                mk(">", (13, 14)),
+                mk("2024", (14, 18)),
+            ],
+            entities: vec![],
+            noun_signals: vec![],
+        };
+        let doc = DocumentData {
+            doc_id: uuid::Uuid::new_v4(),
+            title: "punct".into(),
+            blocks: vec![block],
+            total_word_count: 10,
+            total_char_count: 18,
+        };
+        let stats = run_t0_analysis(&doc).unwrap();
+        assert_eq!(stats.punctuation_count, 3); // ， 。 >
+        assert_eq!(stats.word_count, 7);
+        assert!(stats
+            .top_words
+            .iter()
+            .all(|(w, _)| w != "，" && w != "。" && w != ">"));
+        assert_eq!(stats.top_punctuation.len(), 3);
+        assert_eq!(stats.top_punctuation[0].1, 1);
+        // Digits are words, not punctuation.
+        assert!(stats.top_words.iter().any(|(w, _)| w == "2024"));
     }
 
     #[test]

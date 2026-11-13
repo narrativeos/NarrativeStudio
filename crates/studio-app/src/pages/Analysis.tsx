@@ -459,6 +459,22 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
         <div className="grid md:grid-cols-2 gap-4">
           <Panel title="高频词 Top 15">
             <BarList items={t0.top_words.map(([label, value]) => ({ label, value }))} limit={15} />
+            {/* Punctuation is no longer a word: it left the table above and
+                is counted here instead. Absent on rows cached before the
+                split, where it reads as 0 until the next re-analysis. */}
+            <div className="mt-3 pt-3 border-t border-border">
+              <div className="text-xs text-text-muted mb-2">
+                标点另计：
+                {wordsMeasured(t0) ? `${formatInt(t0.punctuation_count ?? 0)} 处` : "未测量"}
+              </div>
+              {(t0.top_punctuation?.length ?? 0) > 0 && (
+                <BarList
+                  items={(t0.top_punctuation ?? []).map(([label, value]) => ({ label, value }))}
+                  limit={10}
+                  colorClass="bg-text-muted"
+                />
+              )}
+            </div>
           </Panel>
           <Panel title="关键实体 Top 15">
             <BarList

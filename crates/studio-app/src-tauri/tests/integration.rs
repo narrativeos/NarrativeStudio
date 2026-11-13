@@ -580,7 +580,12 @@ fn test_analysis_cache_roundtrip() {
         load_cached::<Assessment>(&conn, project.project_id, "assessment", &hash)
             .unwrap()
             .expect("assessment cache hit");
-    assert_eq!(cached_assessment.overall, assessment.overall);
+    // Not assert_eq: serde_json's f64 parser is documented to be within 1 ulp,
+    // and a 17-digit score can land on the neighbor after the round trip.
+    assert!(
+        (cached_assessment.overall - assessment.overall).abs() < 1e-9,
+        "overall score must survive the cache"
+    );
     let cached_structure =
         load_cached::<StructureStats>(&conn, project.project_id, "structure", &hash)
             .unwrap()

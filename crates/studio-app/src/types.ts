@@ -27,6 +27,10 @@ export interface T0Stats {
   char_count: number;
   block_count: number;
   top_words: [string, number][];
+  /** Punctuation tokens held out of `top_words`, counted on their own.
+   *  Absent on rows cached before the field existed — read with `?? 0`. */
+  punctuation_count?: number;
+  top_punctuation?: [string, number][];
   pos_distribution: [string, number][];
   entity_counts: [string, number][];
   top_entities: [string, number][];

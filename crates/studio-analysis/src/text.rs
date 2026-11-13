@@ -1,5 +1,76 @@
 //! Shared text utilities for the analysis engine.
 
+/// Whether a character is punctuation or a symbol — ASCII punctuation plus the
+/// CJK and fullwidth marks a Chinese text carries, and the bracket families.
+/// Used to tell a punctuation token from a word when NLP pipelines hand their
+/// segmentation straight through (hanlp_v2 emits `，` and `。` as tokens).
+pub fn is_punctuation_char(c: char) -> bool {
+    c.is_ascii_punctuation()
+        || matches!(
+            c,
+            '，' | '。'
+                | '、'
+                | '；'
+                | '：'
+                | '？'
+                | '！'
+                | '…'
+                | '—'
+                | '–'
+                | '―'
+                | '·'
+                | '・'
+                | '～'
+                | '“'
+                | '”'
+                | '‘'
+                | '’'
+                | '〝'
+                | '〞'
+                | '「'
+                | '」'
+                | '『'
+                | '』'
+                | '《'
+                | '》'
+                | '〈'
+                | '〉'
+                | '【'
+                | '】'
+                | '〔'
+                | '〕'
+                | '〖'
+                | '〗'
+                | '（'
+                | '）'
+                | '‐'
+                | '‑'
+                | '‒'
+                | '‖'
+                | '｜'
+                | '＂'
+                | '＇'
+                | '＋'
+                | '－'
+                | '×'
+                | '÷'
+                | '±'
+                | '≈'
+                | '≠'
+                | '≤'
+                | '≥'
+                | '∞'
+                | '°'
+                | '§'
+                | '¶'
+                | '†'
+                | '‡'
+                | '™'
+                | '©'
+                | '®'
+        )
+}
+
 /// Split text into sentences on CJK/Latin terminal punctuation and newlines.
 ///
 /// The terminal punctuation itself is not included in the returned sentences.

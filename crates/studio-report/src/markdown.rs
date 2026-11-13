@@ -199,6 +199,7 @@ fn write_text_stats(out: &mut String, t0: &T0Stats) {
 fn write_diagnostics(out: &mut String, t0: &T0Stats) {
     out.push_str("## 文本诊断\n\n");
     write_pair_section(out, "高频词", &t0.top_words, 15);
+    write_pair_section(out, "标点", &t0.top_punctuation, 15);
     write_pair_section(out, "高频实体", &t0.top_entities, 15);
     write_pair_section(out, "高频名词信号", &t0.top_noun_signals, 15);
     write_pair_section(out, "副词", &t0.top_adverbs, 10);
@@ -2143,6 +2144,8 @@ mod tests {
             char_count: 0,
             block_count: 0,
             top_words: vec![],
+            punctuation_count: 0,
+            top_punctuation: vec![],
             pos_distribution: vec![],
             entity_counts: vec![],
             top_entities: vec![],
@@ -2548,6 +2551,10 @@ T0/T1 统计均值：**88.0 / 100**
 ## 文本诊断
 
 ### 高频词（0 项）
+
+无数据。
+
+### 标点（0 项）
 
 无数据。
 
