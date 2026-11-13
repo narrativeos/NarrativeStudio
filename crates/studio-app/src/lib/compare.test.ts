@@ -1,5 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { unionCounts } from "./compare";
+import { radarSeries, seriesColor, unionCounts } from "./compare";
+
+describe("seriesColor", () => {
+  it("gives distinct colors and cycles past the palette", () => {
+    const first6 = Array.from({ length: 6 }, (_, i) => seriesColor(i));
+    expect(new Set(first6).size).toBe(6);
+    expect(seriesColor(6)).toBe(seriesColor(0));
+    expect(seriesColor(7)).toBe(seriesColor(1));
+  });
+});
+
+describe("radarSeries", () => {
+  it("aligns every project to the first one's axes by key", () => {
+    const { labels, series } = radarSeries([
+      {
+        name: "甲",
+        assessment: {
+          dimensions: [
+            { key: "a", label: "冲突", score: 80 },
+            { key: "b", label: "对话", score: 60 },
+          ],
+        },
+      },
+      {
+        name: "乙",
+        assessment: {
+          // a different dimension set: a missing axis must read as 0, not
+          // slide the polygon one axis over.
+          dimensions: [{ key: "c", label: "场景", score: 50 }],
+        },
+      },
+    ]);
+    expect(labels).toEqual(["冲突", "对话"]);
+    expect(series[0].scores).toEqual([80, 60]);
+    expect(series[1].scores).toEqual([0, 0]);
+    expect(series[1].color).not.toBe(series[0].color);
+  });
+});
 
 describe("unionCounts", () => {
   it("unions labels across projects and keeps per-project counts", () => {

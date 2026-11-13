@@ -1,13 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { entityTotal, formatFixed, formatInt, formatPercent, wordsMeasured } from "../lib/format";
-import { unionCounts, type UnionRow } from "../lib/compare";
+import { unionCounts, radarSeries, seriesColor, type UnionRow } from "../lib/compare";
 import { ScalesIcon } from "../components/Icon";
+import RadarChart from "../components/charts/RadarChart";
 import type { ProjectAnalysis, ProjectAnalysisOutcome } from "../types";
 
 interface CompareProps {
   selection: Set<string>;
 }
+
+/** One metric row: the exact number, and a `num` to scale its bar by. A
+ *  null `num` marks a gap in the input (“未测量”) — no bar, no comparison. */
+type Metric = {
+  label: string;
+  value: (a: ProjectAnalysis) => string;
+  num: (a: ProjectAnalysis) => number | null;
+};
 
 function Compare({ selection }: CompareProps) {
   // Analysis runs only when the user asks for it: ticking projects is cheap,
@@ -69,34 +78,76 @@ function Compare({ selection }: CompareProps) {
     : null;
   const failures = (outcomes ?? []).filter((o) => o.error);
 
-  const metrics: { label: string; value: (a: ProjectAnalysis) => string }[] = [
-    // A text-only project has no segmentation and no entities, so these two are
-    // gaps in the input rather than measurements; 0 would compare as a count.
+  // Grouped by what they measure. Every row carries a `num` so its cell can
+  // draw a bar against the largest value in that row: the number stays exact,
+  // the bar makes the gap obvious without reading four columns.
+  const groups: { title: string; items: Metric[] }[] = [
     {
-      label: "词数",
-      value: (a) => (wordsMeasured(a.t0) ? formatInt(a.t0.word_count) : "未测量"),
+      title: "体量",
+      items: [
+        // A text-only project has no segmentation and no entities, so these
+        // are gaps in the input rather than measurements; 0 would compare as
+        // a count.
+        {
+          label: "词数",
+          value: (a) => (wordsMeasured(a.t0) ? formatInt(a.t0.word_count) : "未测量"),
+          num: (a) => (wordsMeasured(a.t0) ? a.t0.word_count : null),
+        },
+        {
+          label: "标点",
+          value: (a) =>
+            wordsMeasured(a.t0) ? formatInt(a.t0.punctuation_count ?? 0) : "未测量",
+          num: (a) => (wordsMeasured(a.t0) ? a.t0.punctuation_count ?? 0 : null),
+        },
+        {
+          label: "文本块",
+          value: (a) => formatInt(a.t0.block_count),
+          num: (a) => a.t0.block_count,
+        },
+        {
+          label: "段落数",
+          value: (a) => formatInt(a.t1.section_count),
+          num: (a) => a.t1.section_count,
+        },
+        {
+          label: "实体",
+          value: (a) => (a.setting.places_measured ? formatInt(entityTotal(a.t0)) : "未测量"),
+          num: (a) => (a.setting.places_measured ? entityTotal(a.t0) : null),
+        },
+        {
+          label: "名词信号",
+          value: (a) => formatInt(a.t0.noun_signal_count),
+          num: (a) => a.t0.noun_signal_count,
+        },
+      ],
     },
     {
-      label: "标点",
-      value: (a) => (wordsMeasured(a.t0) ? formatInt(a.t0.punctuation_count ?? 0) : "未测量"),
+      title: "笔法",
+      items: [
+        {
+          label: "平均句长",
+          value: (a) => formatFixed(a.t0.avg_sentence_length),
+          num: (a) => a.t0.avg_sentence_length,
+        },
+        // Author voice is what carries across projects: the same habits
+        // whatever the story is about. None of these is a ranking.
+        {
+          label: "句长离散",
+          value: (a) => formatFixed(a.voice.sentence_cv, 2),
+          num: (a) => a.voice.sentence_cv,
+        },
+        {
+          label: "每句子句数",
+          value: (a) => formatFixed(a.voice.clauses_per_sentence, 2),
+          num: (a) => a.voice.clauses_per_sentence,
+        },
+        {
+          label: "第一人称占比",
+          value: (a) => formatPercent(a.voice.pronouns.first_share),
+          num: (a) => a.voice.pronouns.first_share,
+        },
+      ],
     },
-    { label: "文本块", value: (a) => formatInt(a.t0.block_count) },
-    { label: "段落数", value: (a) => formatInt(a.t1.section_count) },
-    {
-      label: "实体",
-      value: (a) => (a.setting.places_measured ? formatInt(entityTotal(a.t0)) : "未测量"),
-    },
-    { label: "名词信号", value: (a) => formatInt(a.t0.noun_signal_count) },
-    { label: "平均句长", value: (a) => formatFixed(a.t0.avg_sentence_length) },
-    // Author voice is what carries across projects: the same habits whatever the
-    // story is about. None of these is a ranking.
-    { label: "句长离散", value: (a) => formatFixed(a.voice.sentence_cv, 2) },
-    { label: "每句子句数", value: (a) => formatFixed(a.voice.clauses_per_sentence, 2) },
-    {
-      label: "第一人称占比",
-      value: (a) => formatPercent(a.voice.pronouns.first_share),
-    },
-    { label: "综合评估", value: (a) => formatFixed(a.assessment.overall, 1) },
   ];
 
   // Each list compared is a project's own top-N table. A word a project did
@@ -121,6 +172,8 @@ function Compare({ selection }: CompareProps) {
       ),
     [data]
   );
+
+  const radar = useMemo(() => radarSeries(data ?? []), [data]);
 
   return (
     <div>
@@ -189,51 +242,118 @@ function Compare({ selection }: CompareProps) {
           )}
           {data && data.length >= 2 && (
             <div className="space-y-6">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
-                  <thead>
-                    <tr>
-                      <th className="text-left px-3 py-2 text-text-muted font-medium border-b border-line">
-                        指标
-                      </th>
-                      {data.map((a) => (
-                        <th
-                          key={a.project_id}
-                          className="text-right px-3 py-2 text-accent font-medium border-b border-line"
+              {/* Assessment first: it is the one number that already folds
+                  the dimensions together, and the overlaid radar turns those
+                  dimensions into a shape two books can be read in one glance. */}
+              <section className="p-4 bg-surface-alt rounded-lg border border-line">
+                <h3 className="text-sm font-medium text-text-muted mb-3">综合评估</h3>
+                <div className="flex flex-wrap items-center gap-8">
+                  <div className="space-y-2 min-w-[12rem]">
+                    {data.map((a, i) => (
+                      <div key={a.project_id} className="flex items-center gap-2 text-sm">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ background: seriesColor(i) }}
+                        />
+                        <span className="truncate max-w-[12rem]">{a.name}</span>
+                        <span
+                          className="ml-auto pl-4 text-xl font-semibold tabular-nums"
+                          style={{ color: seriesColor(i) }}
                         >
-                          {a.name}
+                          {formatFixed(a.assessment.overall, 1)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <RadarChart
+                    dimensions={data[0].assessment.dimensions}
+                    series={radar.series}
+                  />
+                </div>
+              </section>
+
+              <section>
+                <h3 className="text-sm font-medium text-text-muted mb-2">核心指标</h3>
+                <div className="overflow-x-auto bg-surface-alt rounded-lg border border-line">
+                  <table className="w-full text-sm border-collapse">
+                    <thead>
+                      <tr>
+                        <th className="text-left px-3 py-2 text-text-muted font-medium border-b border-line">
+                          指标
                         </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {metrics.map((m) => (
-                      <tr key={m.label}>
-                        <td className="px-3 py-2 text-text-muted border-b border-line/50">
-                          {m.label}
-                        </td>
-                        {data.map((a) => (
-                          <td
+                        {data.map((a, i) => (
+                          <th
                             key={a.project_id}
-                            className="px-3 py-2 text-right border-b border-line/50"
+                            className="text-right px-3 py-2 font-medium border-b border-line"
                           >
-                            {m.value(a)}
-                          </td>
+                            <span className="inline-flex items-center justify-end gap-1.5">
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ background: seriesColor(i) }}
+                              />
+                              <span className="truncate max-w-[10rem]">{a.name}</span>
+                            </span>
+                          </th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {groups.flatMap((g) => [
+                        <tr key={`group-${g.title}`}>
+                          <td
+                            colSpan={data.length + 1}
+                            className="px-3 pt-3 pb-1 text-[11px] uppercase tracking-wide text-text-muted border-b border-line/50"
+                          >
+                            {g.title}
+                          </td>
+                        </tr>,
+                        ...g.items.map((m) => {
+                          const vals = data.map((a) => m.num(a));
+                          const rowMax = Math.max(0, ...vals.map((v) => v ?? 0));
+                          return (
+                            <tr key={m.label}>
+                              <td className="px-3 py-1.5 text-text-muted border-b border-line/50">
+                                {m.label}
+                              </td>
+                              {data.map((a, i) => {
+                                const v = vals[i];
+                                return (
+                                  <td
+                                    key={a.project_id}
+                                    className="px-3 py-1.5 text-right border-b border-line/50 tabular-nums"
+                                  >
+                                    {m.value(a)}
+                                    {v !== null && rowMax > 0 && (
+                                      <div className="mt-1 ml-auto h-1 w-full max-w-[8rem] rounded bg-fill-soft/60 overflow-hidden">
+                                        <div
+                                          className="h-full rounded"
+                                          style={{
+                                            width: `${(v / rowMax) * 100}%`,
+                                            background: seriesColor(i),
+                                          }}
+                                        />
+                                      </div>
+                                    )}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        }),
+                      ])}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
 
-              <UnionList
+              <UnionBars
                 title="高频词（跨项目 Top 20）"
                 rows={topWords}
                 projects={data}
-                note="计数来自各项目自己的高频词表；“—”表示该词未进入该项目的前列，并非没有使用。"
+                note="计数来自各项目自己的高频词表；“—”表示该词未进入该项目的前列，并非没有使用。条形按全表最大值等比缩放。"
               />
               {topPunctuation.length > 0 && (
-                <UnionList
+                <UnionBars
                   title="高频标点（跨项目 Top 12）"
                   rows={topPunctuation}
                   projects={data}
@@ -248,7 +368,14 @@ function Compare({ selection }: CompareProps) {
   );
 }
 
-function UnionList({
+/**
+ * The cross-project frequency board: one row per label, one scaled bar per
+ * project. Bars share a single scale (the largest count in the table), so a
+ * bar half the length of another means half the count — across rows too. A
+ * project that never reported the label shows “—”, not a zero-length bar:
+ * these are each project's own top-N lists, and absent means “below its cut”.
+ */
+function UnionBars({
   title,
   note,
   rows,
@@ -259,28 +386,51 @@ function UnionList({
   rows: UnionRow[];
   projects: ProjectAnalysis[];
 }) {
+  const tableMax = Math.max(1, ...rows.map((r) => r.max));
   return (
-    <section>
-      <h3 className="text-sm font-medium text-text-muted mb-2">{title}</h3>
-      <div className="space-y-1">
+    <section className="p-4 bg-surface-alt rounded-lg border border-line">
+      <h3 className="text-sm font-medium text-text-muted mb-3">{title}</h3>
+      <div className="space-y-2.5">
         {rows.map((row) => (
-          <div
-            key={row.label}
-            className="flex items-center gap-3 text-xs px-3 py-1.5 bg-surface-alt rounded"
-          >
-            <span className="w-32 shrink-0 truncate">{row.label}</span>
-            {projects.map((a) => (
-              <span key={a.project_id} className="text-text-muted">
-                {a.name}:{" "}
-                {row.perProject.has(a.project_id)
-                  ? formatInt(row.perProject.get(a.project_id)!)
-                  : "—"}
-              </span>
-            ))}
+          <div key={row.label} className="flex items-start gap-3 text-xs">
+            <span className="w-24 shrink-0 pt-1 truncate" title={row.label}>
+              {row.label}
+            </span>
+            <div className="flex-1 space-y-1">
+              {projects.map((a, i) => {
+                const v = row.perProject.get(a.project_id);
+                return (
+                  <div key={a.project_id} className="flex items-center gap-2">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ background: seriesColor(i) }}
+                    />
+                    {v === undefined ? (
+                      <span className="text-text-muted">—</span>
+                    ) : (
+                      <>
+                        <div className="h-2 flex-1 rounded bg-fill-soft/60 overflow-hidden">
+                          <div
+                            className="h-full rounded"
+                            style={{
+                              width: `${(v / tableMax) * 100}%`,
+                              background: seriesColor(i),
+                            }}
+                          />
+                        </div>
+                        <span className="w-16 shrink-0 text-right tabular-nums text-text-muted">
+                          {formatInt(v)}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         ))}
       </div>
-      <p className="text-xs text-text-muted mt-2">{note}</p>
+      <p className="text-xs text-text-muted mt-3">{note}</p>
     </section>
   );
 }
