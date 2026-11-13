@@ -9,9 +9,10 @@ Produces two 1024x1024 SVG masters (and PNG renders) in crates/studio-app/assets
                          margin, continuous-corner curvature, soft drop
                          shadow -- per Apple HIG "App Icon" spec)
 
-Concept: "the narrative arc" -- a rising arc on a baseline (story curve /
-chart curve), three beat nodes: setup and resolution (white) plus the
-climax lit in the app accent color.
+Concept: "the narrative arc" -- a calligraphic pen stroke rising out of
+water waves: the flow of the story swells into its arc, the climax lit
+in the app accent color. The same silhouette reads as the analysis
+chart curve; waves echo its rise and fall.
 
 Requires: rsvg-convert (brew install librsvg), sips + iconutil (macOS),
 and @tauri-apps/cli installed under crates/studio-app/node_modules.
@@ -51,24 +52,68 @@ def squircle_path(cx: float, cy: float, half: float, n: float = 5.0,
 
 # ---------------------------------------------------------------- artwork
 # Glyph coordinates are authored in a 1024 full-bleed coordinate system.
-# Asymmetric story arc: slow build (setup) -> apex right of centre (climax)
-# -> steep fall (resolution). Horizontal tangents at the apex.
-BASE_Y = 656
-ARC_D = ("M 256 624 C 380 596 470 372 560 372"
-         " C 650 372 720 470 768 620")
-APEX = (560, 372)
+# Narrative reading: two typeset text lines (the story) with the arc rising
+# out of them as a calligraphic pen stroke -- thin entry at the text,
+# swelling to the climax, lifting off at the resolution. Same silhouette
+# doubles as the analysis chart curve.
+STROKE_SEGS = [((268, 604), (400, 580), (466, 336), (556, 336)),
+               ((556, 336), (652, 336), (726, 424), (766, 556))]
+APEX = (556, 336)
+# Waves under the stroke: x1, x2, y, amplitude, periods, opacity, width.
+WAVES = ((240, 784, 662, 24, 2.2, 0.45, 24),
+         (240, 624, 716, 20, 1.6, 0.28, 24))
+
+def _cubic(seg, t):
+    (x0, y0), (x1, y1), (x2, y2), (x3, y3) = seg
+    u = 1 - t
+    x = u**3*x0 + 3*u*u*t*x1 + 3*u*t*t*x2 + t**3*x3
+    y = u**3*y0 + 3*u*u*t*y1 + 3*u*t*t*y2 + t**3*y3
+    dx = 3*(u*u*(x1-x0) + 2*u*t*(x2-x1) + t*t*(x3-x2))
+    dy = 3*(u*u*(y1-y0) + 2*u*t*(y2-y1) + t*t*(y3-y2))
+    return x, y, dx, dy
+
+def pen_stroke_path(samples: int = 240,
+                    w_min: float = 12.0, w_max: float = 62.0) -> str:
+    """Filled calligraphic stroke: centreline from STROKE_SEGS, width
+    swelling from w_min at entry to w_max at the apex and back."""
+    left, right = [], []
+    for i in range(samples + 1):
+        g = i / samples                       # global parameter 0..1
+        seg, t = (STROKE_SEGS[0], g * 2) if g < 0.5 \
+            else (STROKE_SEGS[1], (g - 0.5) * 2)
+        x, y, dx, dy = _cubic(seg, t)
+        n = math.hypot(dx, dy) or 1.0
+        nx, ny = -dy / n, dx / n              # unit normal
+        w = w_min + (w_max - w_min) * math.sin(math.pi * g) ** 1.15
+        left.append((x + nx * w / 2, y + ny * w / 2))
+        right.append((x - nx * w / 2, y - ny * w / 2))
+    pts = left + right[::-1]
+    return ("M %.2f %.2f " % pts[0]
+            + "".join("L %.2f %.2f " % p for p in pts[1:]) + "Z")
+
+def wave_path(x1: float, x2: float, y: float, amp: float,
+              periods: float, samples: int = 160) -> str:
+    """Sinusoidal water-wave line."""
+    pts = []
+    for i in range(samples + 1):
+        g = i / samples
+        pts.append((x1 + (x2 - x1) * g,
+                    y - amp * math.sin(2 * math.pi * periods * g)))
+    return ("M %.2f %.2f " % pts[0]
+            + "".join("L %.2f %.2f " % p for p in pts[1:]))
 
 def artwork(scale: float = 1.0) -> str:
-    """Layered artwork group: baseline, arc, beat nodes, with depth."""
+    """Layered artwork group: water waves, pen-stroke arc, climax node."""
     s = "" if scale == 1.0 else ' transform="translate(512 512) scale(%.6f) translate(-512 -512)"' % scale
     ax, ay = APEX
+    waves = "".join(
+        f'<path d="{wave_path(x1, x2, y, amp, per)}" fill="none" '
+        f'stroke="#FFFFFF" stroke-opacity="{op}" stroke-width="{w}" '
+        f'stroke-linecap="round"/>\n      '
+        for x1, x2, y, amp, per, op, w in WAVES)
     return f"""<g{s}>
     <g filter="url(#glyphShadow)">
-      <line x1="224" y1="{BASE_Y}" x2="792" y2="{BASE_Y}"
-            stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="12"
-            stroke-linecap="round"/>
-      <path d="{ARC_D}" fill="none" stroke="#FFFFFF" stroke-width="58"
-            stroke-linecap="round"/>
+      {waves}<path d="{pen_stroke_path()}" fill="#FFFFFF"/>
       <circle cx="{ax}" cy="{ay}" r="54" fill="#4FC3F7"/>
       <circle cx="{ax}" cy="{ay}" r="26" fill="#BDE9FF"/>
     </g>
