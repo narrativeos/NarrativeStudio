@@ -4,7 +4,7 @@
 use serde::Serialize;
 use studio_report::{
     render_compare_markdown, render_html, render_knowsphere, render_markdown, render_pdf,
-    CompareInput, CompareProject, KnowsphereInput, ReportInput,
+    CompareInput, CompareProject, CurvePoint, KnowsphereInput, ReportInput,
 };
 use studio_storage::{
     entity_stats_for_project, get_report, mark_exported, save_report, StoredReport,
@@ -350,6 +350,33 @@ fn compare_entry(a: &crate::commands::analyze::ProjectAnalysis) -> CompareProjec
             .terms
             .iter()
             .map(|t| (t.term.clone(), t.count))
+            .collect(),
+        pacing_curve: a
+            .pacing
+            .points
+            .iter()
+            .map(|c| CurvePoint {
+                char_count: c.char_count,
+                value: c.tension,
+            })
+            .collect(),
+        dialogue_curve: a
+            .dialogue
+            .points
+            .iter()
+            .map(|c| CurvePoint {
+                char_count: c.char_count,
+                value: c.share,
+            })
+            .collect(),
+        conflict_curve: a
+            .conflict
+            .points
+            .iter()
+            .map(|c| CurvePoint {
+                char_count: c.char_count,
+                value: c.intensity,
+            })
             .collect(),
         overall: a.assessment.overall,
         dimensions: a

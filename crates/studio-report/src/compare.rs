@@ -9,6 +9,15 @@
 use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
 
+/// One segment of a dimension curve, as the Compare page overlays them.
+#[derive(Debug, Clone, Default)]
+pub struct CurvePoint {
+    pub char_count: u64,
+    /// On the curve's own scale: 0-100 for tension and conflict, 0-1 for
+    /// the dialogue share. The table says which one it is printing.
+    pub value: f64,
+}
+
 /// One project's compared numbers, exactly as the Compare page shows them.
 #[derive(Debug, Clone, Default)]
 pub struct CompareProject<'a> {
@@ -68,6 +77,10 @@ pub struct CompareProject<'a> {
     pub themes: Vec<(String, u32)>,
     pub cliche_phrases: Vec<(String, u32)>,
     pub explicit_terms: Vec<(String, u32)>,
+    /// The curves the page overlays, as raw segment points.
+    pub pacing_curve: Vec<CurvePoint>,
+    pub dialogue_curve: Vec<CurvePoint>,
+    pub conflict_curve: Vec<CurvePoint>,
     pub overall: f64,
     /// `(key, label, score)` — keys align one project's dimensions to the
     /// first project's axes, the same way the overlaid radar aligns them.
@@ -110,6 +123,30 @@ pub fn render_compare_markdown(input: &CompareInput) -> String {
     write_metrics(&mut out, &input.projects);
     write_narrative(&mut out, &input.projects);
     write_structure(&mut out, &input.projects);
+    write_curve(
+        &mut out,
+        "张力曲线",
+        "按全书篇幅十分位取字符加权平均，与页面上的叠加曲线同一套对齐方式；“—”表示该段进度内无内容。",
+        &input.projects,
+        |p| &p.pacing_curve,
+        |v| format!("{:.0}", v),
+    );
+    write_curve(
+        &mut out,
+        "对话占比曲线",
+        "按全书篇幅十分位取字符加权平均；“—”表示该段进度内无内容。",
+        &input.projects,
+        |p| &p.dialogue_curve,
+        |v| format!("{:.0}%", v * 100.0),
+    );
+    write_curve(
+        &mut out,
+        "冲突强度曲线",
+        "按全书篇幅十分位取字符加权平均；“—”表示该段进度内无内容。",
+        &input.projects,
+        |p| &p.conflict_curve,
+        |v| format!("{:.0}", v),
+    );
     write_union(
         &mut out,
         "高频词",
@@ -344,6 +381,52 @@ fn write_structure(out: &mut String, projects: &[CompareProject]) {
     out.push('\n');
 }
 
+/// A curve's tabular twin: ten progress deciles, each cell the character-
+/// weighted mean of the segments whose midpoint falls in that decile — the
+/// same placement the page's `normalizeCurve` gives the overlay. A decile no
+/// segment lands in prints “—”: no content there, not a reading of zero.
+fn write_curve<'a>(
+    out: &mut String,
+    title: &str,
+    note: &str,
+    projects: &'a [CompareProject<'a>],
+    curve: impl Fn(&'a CompareProject<'a>) -> &'a [CurvePoint],
+    fmt: impl Fn(f64) -> String,
+) {
+    if projects.iter().all(|p| curve(p).is_empty()) {
+        return; // no curve anywhere: nothing to say
+    }
+    out.push_str(&format!("## {title}\n\n"));
+    out.push_str(&header("进度", projects));
+    for d in 0..10 {
+        out.push_str(&format!("| {}–{}% |", d * 10, (d + 1) * 10));
+        for p in projects {
+            let points = curve(p);
+            let total: u64 = points.iter().map(|c| c.char_count).sum();
+            let mut sum = 0.0;
+            let mut weight = 0.0;
+            if total > 0 {
+                let mut cum = 0u64;
+                for c in points {
+                    let x = (cum as f64 + c.char_count as f64 / 2.0) / total as f64;
+                    cum += c.char_count;
+                    if c.char_count > 0 && (x * 10.0).min(9.999) as usize == d {
+                        sum += c.value * c.char_count as f64;
+                        weight += c.char_count as f64;
+                    }
+                }
+            }
+            if weight > 0.0 {
+                out.push_str(&format!(" {} |", fmt(sum / weight)));
+            } else {
+                out.push_str(" — |");
+            }
+        }
+        out.push('\n');
+    }
+    out.push_str(&format!("\n{note}\n\n"));
+}
+
 /// Union of the projects' own top-N lists, one column each. A project that
 /// never reported a label prints “—”, not 0: absence here means “below this
 /// project's own cut”, which is a different fact from “unused”.
@@ -464,6 +547,18 @@ mod tests {
             themes: vec![("家".into(), 40)],
             cliche_phrases: vec![("心中一凛".into(), 7)],
             explicit_terms: vec![],
+            pacing_curve: vec![
+                CurvePoint {
+                    char_count: 1000,
+                    value: 20.0,
+                },
+                CurvePoint {
+                    char_count: 3000,
+                    value: 80.0,
+                },
+            ],
+            dialogue_curve: vec![],
+            conflict_curve: vec![],
             overall: 82.8,
             dimensions: vec![("conflict".into(), "冲突".into(), 70.0)],
             top_words: vec![("的".into(), 7916), ("出版".into(), 6207)],
@@ -478,6 +573,7 @@ mod tests {
         b.dimensions = vec![("dialogue".into(), "对话".into(), 80.0)];
         b.top_words = vec![("的".into(), 10476), ("sub".into(), 1193)];
         b.themes = vec![];
+        b.pacing_curve = vec![];
         let md = render_compare_markdown(&CompareInput {
             generated_at: at(),
             projects: vec![project("书A"), b],
@@ -502,6 +598,15 @@ mod tests {
         assert!(md.contains("## 结构与时间线"), "{md}");
         assert!(md.contains("| 结构模型（拟合） | three_act（matched） | three_act（matched） |"), "{md}");
         assert!(md.contains("| 家 | 40 | — |"), "{md}");
+        // Curves arrive as deciles: 书A's two segments land at the 12.5% and
+        // 62.5% points; everywhere else — and all of 书B, which has no curve
+        // at all — is a gap, not a zero.
+        assert!(md.contains("## 张力曲线"), "{md}");
+        assert!(md.contains("| 10–20% | 20 | — |"), "{md}");
+        assert!(md.contains("| 60–70% | 80 | — |"), "{md}");
+        assert!(md.contains("| 0–10% | — | — |"), "{md}");
+        // No dialogue or conflict curves anywhere: those tables are skipped.
+        assert!(!md.contains("## 对话占比曲线"), "{md}");
     }
 
     #[test]

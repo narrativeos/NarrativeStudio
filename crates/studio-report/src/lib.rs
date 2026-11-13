@@ -13,6 +13,6 @@ mod pdf;
 
 pub use html::render_html;
 pub use knowsphere::{render_knowsphere, KnowsphereInput};
-pub use compare::{render_compare_markdown, CompareInput, CompareProject};
+pub use compare::{render_compare_markdown, CompareInput, CompareProject, CurvePoint};
 pub use markdown::{render_markdown, ReportInput};
 pub use pdf::{render_pdf, render_typst};
