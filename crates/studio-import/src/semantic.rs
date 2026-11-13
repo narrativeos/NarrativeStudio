@@ -35,8 +35,12 @@ pub(crate) struct RawBlock {
     pub(crate) block_ids: Vec<u64>,
     #[serde(default)]
     pub(crate) content: String,
+    /// An empty chapter path arrives two ways: the field is missing, or it is
+    /// written as an explicit `null` (hanlp_v2 exports do the latter).
+    /// `#[serde(default)]` only covers a missing field, so the type itself has
+    /// to admit null; it reads back as the empty string either way.
     #[serde(default)]
-    pub(crate) section_path: String,
+    pub(crate) section_path: Option<String>,
     #[serde(default, rename = "type")]
     pub(crate) block_type: Option<String>,
     #[serde(default)]
@@ -158,7 +162,7 @@ fn convert_block(raw: RawBlock) -> SemanticBlock {
     SemanticBlock {
         source_block_id: raw.source_block_ids.first().cloned().unwrap_or_default(),
         content: raw.content,
-        section_path: raw.section_path,
+        section_path: raw.section_path.unwrap_or_default(),
         block_type: raw.block_type.unwrap_or_else(|| "paragraph".to_string()),
         title: raw.title,
         tokens: raw.tokens.into_iter().map(convert_token).collect(),
@@ -348,5 +352,20 @@ mod tests {
         assert_eq!(doc.blocks.len(), 1);
         assert_eq!(doc.blocks[0].section_path, "");
         assert!(doc.blocks[0].noun_signals.is_empty());
+    }
+
+    #[test]
+    fn test_section_path_null_reads_as_empty() {
+        // hanlp_v2 exports write an empty chapter path as an explicit null
+        // rather than omitting the field; that must not fail the import.
+        let semantic = r#"{
+            "blocks": [
+                {"block_ids": [0], "source_block_ids": [], "section_path": null,
+                 "content": "新时代高校哲学社会科学原创性教材建设工程", "type": "text", "title": ""}
+            ]
+        }"#;
+        let doc = parse_semantic_result(semantic).unwrap();
+        assert_eq!(doc.blocks.len(), 1);
+        assert_eq!(doc.blocks[0].section_path, "");
     }
 }

@@ -184,7 +184,7 @@ pub fn apply_toc(blocks: &mut [RawBlock], toc: &[TocEntry]) -> usize {
             current_path = stack.iter().map(|(_, t)| t.to_string()).collect();
         }
         if !current_path.is_empty() {
-            block.section_path = current_path.join(" / ");
+            block.section_path = Some(current_path.join(" / "));
         }
     }
 
@@ -238,7 +238,7 @@ mod tests {
             source_block_ids: vec![],
             block_ids: vec![id],
             content: content.to_string(),
-            section_path: String::new(),
+            section_path: None,
             block_type: Some(block_type.to_string()),
             title: None,
             tokens: vec![],
@@ -291,19 +291,19 @@ mod tests {
         let matched = apply_toc(&mut blocks, &toc);
         assert_eq!(matched, 3);
         // Blocks before the first boundary keep their original path.
-        assert_eq!(blocks[0].section_path, "");
-        assert_eq!(blocks[1].section_path, "第一章 出版学的核心概念");
-        assert_eq!(blocks[2].section_path, "第一章 出版学的核心概念");
+        assert_eq!(blocks[0].section_path.as_deref().unwrap_or_default(), "");
+        assert_eq!(blocks[1].section_path.as_deref().unwrap_or_default(), "第一章 出版学的核心概念");
+        assert_eq!(blocks[2].section_path.as_deref().unwrap_or_default(), "第一章 出版学的核心概念");
         assert_eq!(
-            blocks[3].section_path,
+            blocks[3].section_path.as_deref().unwrap_or_default(),
             "第一章 出版学的核心概念 / 第一节 出版物"
         );
         assert_eq!(
-            blocks[4].section_path,
+            blocks[4].section_path.as_deref().unwrap_or_default(),
             "第一章 出版学的核心概念 / 第一节 出版物"
         );
-        assert_eq!(blocks[5].section_path, "第二章 出版学基本原理");
-        assert_eq!(blocks[6].section_path, "第二章 出版学基本原理");
+        assert_eq!(blocks[5].section_path.as_deref().unwrap_or_default(), "第二章 出版学基本原理");
+        assert_eq!(blocks[6].section_path.as_deref().unwrap_or_default(), "第二章 出版学基本原理");
     }
 
     #[test]
@@ -325,9 +325,9 @@ mod tests {
         }];
         let matched = apply_toc(&mut blocks, &toc);
         assert_eq!(matched, 1);
-        assert_eq!(blocks[0].section_path, "");
-        assert_eq!(blocks[1].section_path, "第一章 出版学的核心概念");
-        assert_eq!(blocks[2].section_path, "第一章 出版学的核心概念");
+        assert_eq!(blocks[0].section_path.as_deref().unwrap_or_default(), "");
+        assert_eq!(blocks[1].section_path.as_deref().unwrap_or_default(), "第一章 出版学的核心概念");
+        assert_eq!(blocks[2].section_path.as_deref().unwrap_or_default(), "第一章 出版学的核心概念");
     }
     #[test]
     fn test_apply_toc_decorated_title() {
@@ -341,7 +341,7 @@ mod tests {
         }];
         let matched = apply_toc(&mut blocks, &toc);
         assert_eq!(matched, 1);
-        assert_eq!(blocks[1].section_path, "第十七章 外国出版简史");
+        assert_eq!(blocks[1].section_path.as_deref().unwrap_or_default(), "第十七章 外国出版简史");
     }
 
     #[test]
@@ -370,10 +370,10 @@ mod tests {
         ];
         let matched = apply_toc(&mut blocks, &toc);
         assert_eq!(matched, 2);
-        assert_eq!(blocks[0].section_path, "第一节 出版功能");
-        assert_eq!(blocks[1].section_path, "第一节 出版功能");
-        assert_eq!(blocks[2].section_path, "第三章 出版学科基础理论");
-        assert_eq!(blocks[3].section_path, "第三章 出版学科基础理论");
+        assert_eq!(blocks[0].section_path.as_deref().unwrap_or_default(), "第一节 出版功能");
+        assert_eq!(blocks[1].section_path.as_deref().unwrap_or_default(), "第一节 出版功能");
+        assert_eq!(blocks[2].section_path.as_deref().unwrap_or_default(), "第三章 出版学科基础理论");
+        assert_eq!(blocks[3].section_path.as_deref().unwrap_or_default(), "第三章 出版学科基础理论");
     }
 
     #[test]
@@ -385,7 +385,7 @@ mod tests {
         }];
         let matched = apply_toc(&mut blocks, &toc);
         assert_eq!(matched, 0);
-        assert_eq!(blocks[0].section_path, "");
+        assert_eq!(blocks[0].section_path.as_deref().unwrap_or_default(), "");
     }
 
     #[test]
