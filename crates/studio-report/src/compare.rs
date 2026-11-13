@@ -37,6 +37,37 @@ pub struct CompareProject<'a> {
     pub pace_score: f64,
     pub coherence_score: f64,
     pub env_density: f64,
+    pub dialogue_units: u32,
+    pub quoted_units: u32,
+    pub dash_units: u32,
+    pub avg_unit_chars: f64,
+    pub cliche_distinct: u32,
+    pub conflict_hits: u32,
+    pub conflict_peak_position: f64,
+    pub scene_count: u32,
+    pub recurring_places: u32,
+    /// False when the project had no place vocabulary to count recurrence over.
+    pub recurring_measured: bool,
+    pub unanchored_share: f64,
+    pub thread_count: u32,
+    pub turning_points: u32,
+    pub explicit_hits: u32,
+    /// The best-fitting shape named with its fit in words — a verdict, not a
+    /// count, so the export shows the words, no number to bar.
+    pub structure_model: String,
+    pub structure_landmarks: u32,
+    pub structure_acts: u32,
+    pub structure_turns: u32,
+    pub structure_issues: u32,
+    pub timeline_markers: u32,
+    pub timeline_vague: u32,
+    pub timeline_span_days: i64,
+    pub backsteps: u32,
+    pub jumps: u32,
+    /// The other vocabularies with union tables, as `(label, count)`.
+    pub themes: Vec<(String, u32)>,
+    pub cliche_phrases: Vec<(String, u32)>,
+    pub explicit_terms: Vec<(String, u32)>,
     pub overall: f64,
     /// `(key, label, score)` — keys align one project's dimensions to the
     /// first project's axes, the same way the overlaid radar aligns them.
@@ -56,6 +87,8 @@ pub struct CompareInput<'a> {
 
 const MAX_WORDS: usize = 20;
 const MAX_PUNCTUATION: usize = 12;
+const MAX_THEMES: usize = 15;
+const MAX_PHRASES: usize = 12;
 
 /// Render the comparison report.
 pub fn render_compare_markdown(input: &CompareInput) -> String {
@@ -76,6 +109,7 @@ pub fn render_compare_markdown(input: &CompareInput) -> String {
     write_assessment(&mut out, &input.projects);
     write_metrics(&mut out, &input.projects);
     write_narrative(&mut out, &input.projects);
+    write_structure(&mut out, &input.projects);
     write_union(
         &mut out,
         "高频词",
@@ -91,6 +125,30 @@ pub fn render_compare_markdown(input: &CompareInput) -> String {
         &input.projects,
         |p| &p.top_punctuation,
         "标点已从词频中分出单独统计；“—”表示该项目未报告此标点。",
+    );
+    write_union(
+        &mut out,
+        "主题（按提及次数）",
+        MAX_THEMES,
+        &input.projects,
+        |p| &p.themes,
+        "主题以各自最活跃的词命名；“—”表示该项目未识别出此主题。同一本书的不同版本之间，这一表最能读出改动。",
+    );
+    write_union(
+        &mut out,
+        "陈词短语",
+        MAX_PHRASES,
+        &input.projects,
+        |p| &p.cliche_phrases,
+        "计数为该短语在全文的出现次数；“—”表示该项目未报告此短语。",
+    );
+    write_union(
+        &mut out,
+        "直白用语",
+        MAX_PHRASES,
+        &input.projects,
+        |p| &p.explicit_terms,
+        "“—”表示该项目未报告此用语。",
     );
     out
 }
@@ -195,6 +253,86 @@ fn write_narrative(out: &mut String, projects: &[CompareProject]) {
         ("节奏评分", projects.iter().map(|p| format!("{:.1}", p.pace_score)).collect()),
         ("剧情连贯", projects.iter().map(|p| format!("{:.1}", p.coherence_score)).collect()),
         ("场景密度", projects.iter().map(|p| format!("{:.1}", p.env_density)).collect()),
+        ("对话单元数", projects.iter().map(|p| fmt_int(p.dialogue_units as u64)).collect()),
+        ("引号式对话单元", projects.iter().map(|p| fmt_int(p.quoted_units as u64)).collect()),
+        ("破折号式对话单元", projects.iter().map(|p| fmt_int(p.dash_units as u64)).collect()),
+        ("平均对话单元长度", projects.iter().map(|p| format!("{:.1}", p.avg_unit_chars)).collect()),
+        ("陈词短语种数", projects.iter().map(|p| fmt_int(p.cliche_distinct as u64)).collect()),
+        ("冲突总数", projects.iter().map(|p| fmt_int(p.conflict_hits as u64)).collect()),
+        (
+            "冲突峰值位置",
+            projects.iter().map(|p| format!("{:.0}%", p.conflict_peak_position * 100.0)).collect(),
+        ),
+        ("场景数", projects.iter().map(|p| fmt_int(p.scene_count as u64)).collect()),
+        (
+            "重复场景数",
+            projects
+                .iter()
+                .map(|p| if p.recurring_measured { fmt_int(p.recurring_places as u64) } else { "未测量".into() })
+                .collect(),
+        ),
+        (
+            "未锚定场景占比",
+            projects.iter().map(|p| format!("{:.0}%", p.unanchored_share * 100.0)).collect(),
+        ),
+        ("剧情线数", projects.iter().map(|p| fmt_int(p.thread_count as u64)).collect()),
+        ("剧情转折点数", projects.iter().map(|p| fmt_int(p.turning_points as u64)).collect()),
+        ("直白内容命中", projects.iter().map(|p| fmt_int(p.explicit_hits as u64)).collect()),
+    ];
+    for (label, cells) in rows {
+        out.push_str(&format!("| {label} |"));
+        for cell in cells {
+            out.push_str(&format!(" {cell} |"));
+        }
+        out.push('\n');
+    }
+    out.push('\n');
+}
+
+/// Shape and chronology. The structure rows are verdicts, not counts, so
+/// they print as words; the timeline rows mark a gap as 未测量 exactly where
+/// the page does — a span needs two resolvable dates to be a measurement.
+fn write_structure(out: &mut String, projects: &[CompareProject]) {
+    out.push_str("## 结构与时间线\n\n");
+    out.push_str(&header("指标", projects));
+    let rows: Vec<(&str, Vec<String>)> = vec![
+        ("结构模型（拟合）", projects.iter().map(|p| esc(&p.structure_model)).collect()),
+        (
+            "结构地标数",
+            projects.iter().map(|p| fmt_int(p.structure_landmarks as u64)).collect(),
+        ),
+        ("幕数", projects.iter().map(|p| fmt_int(p.structure_acts as u64)).collect()),
+        ("结构转折点数", projects.iter().map(|p| fmt_int(p.structure_turns as u64)).collect()),
+        ("结构问题数", projects.iter().map(|p| fmt_int(p.structure_issues as u64)).collect()),
+        ("时间标记数", projects.iter().map(|p| fmt_int(p.timeline_markers as u64)).collect()),
+        (
+            "模糊标记占比",
+            projects
+                .iter()
+                .map(|p| {
+                    if p.timeline_markers == 0 {
+                        "未测量".into()
+                    } else {
+                        format!("{:.0}%", p.timeline_vague as f64 * 100.0 / p.timeline_markers as f64)
+                    }
+                })
+                .collect(),
+        ),
+        (
+            "时间跨度（天）",
+            projects
+                .iter()
+                .map(|p| {
+                    if p.timeline_markers < 2 {
+                        "未测量".into()
+                    } else {
+                        p.timeline_span_days.to_string()
+                    }
+                })
+                .collect(),
+        ),
+        ("时间倒叙次数", projects.iter().map(|p| fmt_int(p.backsteps as u64)).collect()),
+        ("时间跳跃次数", projects.iter().map(|p| fmt_int(p.jumps as u64)).collect()),
     ];
     for (label, cells) in rows {
         out.push_str(&format!("| {label} |"));
@@ -299,6 +437,33 @@ mod tests {
             pace_score: 71.3,
             coherence_score: 88.0,
             env_density: 9.6,
+            dialogue_units: 640,
+            quoted_units: 600,
+            dash_units: 40,
+            avg_unit_chars: 52.4,
+            cliche_distinct: 21,
+            conflict_hits: 512,
+            conflict_peak_position: 0.72,
+            scene_count: 88,
+            recurring_places: 12,
+            recurring_measured: true,
+            unanchored_share: 0.15,
+            thread_count: 4,
+            turning_points: 9,
+            explicit_hits: 0,
+            structure_model: "three_act（matched）".to_string(),
+            structure_landmarks: 5,
+            structure_acts: 3,
+            structure_turns: 4,
+            structure_issues: 1,
+            timeline_markers: 6,
+            timeline_vague: 2,
+            timeline_span_days: 300,
+            backsteps: 3,
+            jumps: 1,
+            themes: vec![("家".into(), 40)],
+            cliche_phrases: vec![("心中一凛".into(), 7)],
+            explicit_terms: vec![],
             overall: 82.8,
             dimensions: vec![("conflict".into(), "冲突".into(), 70.0)],
             top_words: vec![("的".into(), 7916), ("出版".into(), 6207)],
@@ -312,6 +477,7 @@ mod tests {
         b.overall = 90.4;
         b.dimensions = vec![("dialogue".into(), "对话".into(), 80.0)];
         b.top_words = vec![("的".into(), 10476), ("sub".into(), 1193)];
+        b.themes = vec![];
         let md = render_compare_markdown(&CompareInput {
             generated_at: at(),
             projects: vec![project("书A"), b],
@@ -331,6 +497,11 @@ mod tests {
         // The narrative group renders too.
         assert!(md.contains("## 叙事指标"), "{md}");
         assert!(md.contains("| 对话占比 | 18% | 18% |"), "{md}");
+        // Structure rows print their verdicts; 书B dropped the 家 theme from
+        // its table, which reads as a gap, not as zero mentions.
+        assert!(md.contains("## 结构与时间线"), "{md}");
+        assert!(md.contains("| 结构模型（拟合） | three_act（matched） | three_act（matched） |"), "{md}");
+        assert!(md.contains("| 家 | 40 | — |"), "{md}");
     }
 
     #[test]

@@ -20,6 +20,29 @@ type Metric = {
   num: (a: ProjectAnalysis) => number | null;
 };
 
+/** Every date marker the timeline found, however exact — the denominator
+ *  the vague share and the span's “measured at all” both divide by. */
+function timeMarkers(a: ProjectAnalysis): number {
+  return (
+    a.timeline.absolute_count + a.timeline.partial_count + a.timeline.relative_count + a.timeline.vague_count
+  );
+}
+
+/** The candidate shape the landmarks fit best, named with its fit in words.
+ *  “未测量” when the document was too flat or too short for matching. */
+function bestStructureModel(a: ProjectAnalysis): string {
+  const ms = a.structure.models;
+  if (ms.length === 0) return "未测量";
+  const best = ms.reduce((b, m) =>
+    m.missing < b.missing ||
+    (m.missing === b.missing &&
+      (m.displaced < b.displaced || (m.displaced === b.displaced && m.found > b.found)))
+      ? m
+      : b
+  );
+  return `${best.model}（${best.fit}）`;
+}
+
 function Compare({ selection }: CompareProps) {
   // Analysis runs only when the user asks for it: ticking projects is cheap,
   // running a full analysis bundle over several big books is not. A run is
@@ -241,6 +264,136 @@ function Compare({ selection }: CompareProps) {
           value: (a) => formatFixed(a.setting.env_density, 1),
           num: (a) => a.setting.env_density,
         },
+        {
+          label: "对话单元数",
+          value: (a) => formatInt(a.dialogue.unit_count),
+          num: (a) => a.dialogue.unit_count,
+        },
+        {
+          label: "引号式对话单元",
+          value: (a) => formatInt(a.dialogue.quoted_units),
+          num: (a) => a.dialogue.quoted_units,
+        },
+        {
+          label: "破折号式对话单元",
+          value: (a) => formatInt(a.dialogue.dash_units),
+          num: (a) => a.dialogue.dash_units,
+        },
+        {
+          label: "平均对话单元长度",
+          value: (a) => formatFixed(a.dialogue.avg_unit_chars, 1),
+          num: (a) => a.dialogue.avg_unit_chars,
+        },
+        {
+          label: "陈词短语种数",
+          value: (a) => formatInt(a.cliche.distinct_phrases),
+          num: (a) => a.cliche.distinct_phrases,
+        },
+        {
+          label: "冲突总数",
+          value: (a) => formatInt(a.conflict.total_hits),
+          num: (a) => a.conflict.total_hits,
+        },
+        {
+          label: "冲突峰值位置",
+          value: (a) => formatPercent(a.conflict.peak_position),
+          num: (a) => a.conflict.peak_position,
+        },
+        {
+          label: "场景数",
+          value: (a) => formatInt(a.setting.scene_count),
+          num: (a) => a.setting.scene_count,
+        },
+        {
+          // Recurrence needs a place vocabulary to speak over; without one
+          // the count is a gap in the input, not a zero.
+          label: "重复场景数",
+          value: (a) => (a.setting.places_measured ? formatInt(a.setting.recurring_places) : "未测量"),
+          num: (a) => (a.setting.places_measured ? a.setting.recurring_places : null),
+        },
+        {
+          label: "未锚定场景占比",
+          value: (a) => formatPercent(a.setting.unanchored_share),
+          num: (a) => a.setting.unanchored_share,
+        },
+        {
+          label: "剧情线数",
+          value: (a) => formatInt(a.plot.thread_count),
+          num: (a) => a.plot.thread_count,
+        },
+        {
+          label: "剧情转折点数",
+          value: (a) => formatInt(a.plot.turning_points.length),
+          num: (a) => a.plot.turning_points.length,
+        },
+        {
+          label: "直白内容命中",
+          value: (a) => formatInt(a.explicit.total_hits),
+          num: (a) => a.explicit.total_hits,
+        },
+      ],
+    },
+    {
+      // Shape and chronology: categorical where the value is a verdict
+      // rather than a count — those rows show the words, no bar.
+      title: "结构与时间线",
+      items: [
+        {
+          // Which shape the landmarks fit best: fewest missing beats, then
+          // fewest displaced, then most found — the same reading the section
+          // page gives its model table.
+          label: "结构模型（拟合）",
+          value: (a) => bestStructureModel(a),
+          num: () => null,
+        },
+        {
+          label: "结构地标数",
+          value: (a) => formatInt(a.structure.landmarks.length),
+          num: (a) => a.structure.landmarks.length,
+        },
+        {
+          label: "幕数",
+          value: (a) => formatInt(a.structure.acts.length),
+          num: (a) => a.structure.acts.length,
+        },
+        {
+          label: "结构转折点数",
+          value: (a) => formatInt(a.structure.turn_count),
+          num: (a) => a.structure.turn_count,
+        },
+        {
+          label: "结构问题数",
+          value: (a) => formatInt(a.structure.issues.length),
+          num: (a) => a.structure.issues.length,
+        },
+        {
+          label: "时间标记数",
+          value: (a) => formatInt(timeMarkers(a)),
+          num: (a) => timeMarkers(a),
+        },
+        {
+          label: "模糊标记占比",
+          value: (a) =>
+            timeMarkers(a) === 0 ? "未测量" : formatPercent(a.timeline.vague_count / timeMarkers(a)),
+          num: (a) => (timeMarkers(a) === 0 ? null : a.timeline.vague_count / timeMarkers(a)),
+        },
+        {
+          // The span is only a measurement once at least two dates resolve;
+          // below that the engine reports 0, which is a gap, not a day trip.
+          label: "时间跨度（天）",
+          value: (a) => (timeMarkers(a) < 2 ? "未测量" : formatInt(a.timeline.span_days)),
+          num: (a) => (timeMarkers(a) < 2 ? null : a.timeline.span_days),
+        },
+        {
+          label: "时间倒叙次数",
+          value: (a) => formatInt(a.timeline.backsteps.length),
+          num: (a) => a.timeline.backsteps.length,
+        },
+        {
+          label: "时间跳跃次数",
+          value: (a) => formatInt(a.timeline.jumps.length),
+          num: (a) => a.timeline.jumps.length,
+        },
       ],
     },
   ];
@@ -277,6 +430,60 @@ function Compare({ selection }: CompareProps) {
           }))
         ),
       })),
+    [data]
+  );
+  const conflictCurves = useMemo(
+    () =>
+      (data ?? []).map((a, i) => ({
+        name: a.name,
+        color: seriesColor(i),
+        points: normalizeCurve(
+          a.conflict.points.map((p) => ({
+            char_count: p.char_count,
+            label: p.section,
+            value: p.intensity / 100,
+          }))
+        ),
+      })),
+    [data]
+  );
+
+  // Word lists already had their union tables; these are the same idea over
+  // the other vocabularies the engine reports — themes named by their busiest
+  // term, cliche phrases, explicit terms. Between two versions of one book
+  // these tables are the point of the exercise: a theme that gained mentions,
+  // a phrase one version pruned, both read as a row.
+  const themes = useMemo(
+    () =>
+      unionCounts(
+        (data ?? []).map((a) => ({
+          projectId: a.project_id,
+          counts: a.theme.themes.map((t) => [t.term, t.mentions] as [string, number]),
+        })),
+        15
+      ),
+    [data]
+  );
+  const clichePhrases = useMemo(
+    () =>
+      unionCounts(
+        (data ?? []).map((a) => ({
+          projectId: a.project_id,
+          counts: a.cliche.phrases.map((p) => [p.phrase, p.count] as [string, number]),
+        })),
+        12
+      ),
+    [data]
+  );
+  const explicitTerms = useMemo(
+    () =>
+      unionCounts(
+        (data ?? []).map((a) => ({
+          projectId: a.project_id,
+          counts: a.explicit.terms.map((t) => [t.term, t.count] as [string, number]),
+        })),
+        12
+      ),
     [data]
   );
 
@@ -509,6 +716,10 @@ function Compare({ selection }: CompareProps) {
                     <h4 className="text-xs text-text-secondary mb-1">对话占比曲线</h4>
                     <LineChart series={dialogueCurves} label="对话占比" />
                   </div>
+                  <div>
+                    <h4 className="text-xs text-text-secondary mb-1">冲突强度曲线</h4>
+                    <LineChart series={conflictCurves} label="冲突强度" />
+                  </div>
                 </div>
                 <p className="text-xs text-text-muted mt-3">
                   横轴为全书篇幅进度：各项目的分段不同，曲线按字符进度重新对齐后再叠加，同一竖线读到的是同一进度处的取值。
@@ -527,6 +738,28 @@ function Compare({ selection }: CompareProps) {
                   rows={topPunctuation}
                   projects={data}
                   note="标点已从词频中分出单独统计；“—”表示该项目未报告此标点。"
+                />
+              )}
+              <UnionBars
+                title="主题对照（按提及次数）"
+                rows={themes}
+                projects={data}
+                note="主题以各自最活跃的词命名；“—”表示该项目未识别出此主题。同一本书的不同版本之间，这一表最能读出改动。"
+              />
+              {clichePhrases.length > 0 && (
+                <UnionBars
+                  title="陈词短语对照（跨项目 Top 12）"
+                  rows={clichePhrases}
+                  projects={data}
+                  note="计数为该短语在全文的出现次数；“—”表示该项目未报告此短语。"
+                />
+              )}
+              {explicitTerms.length > 0 && (
+                <UnionBars
+                  title="直白用语对照（跨项目 Top 12）"
+                  rows={explicitTerms}
+                  projects={data}
+                  note="“—”表示该项目未报告此用语。"
                 />
               )}
             </div>

@@ -300,6 +300,57 @@ fn compare_entry(a: &crate::commands::analyze::ProjectAnalysis) -> CompareProjec
         pace_score: a.pacing.pace_score,
         coherence_score: a.plot.coherence_score,
         env_density: a.setting.env_density,
+        dialogue_units: a.dialogue.unit_count,
+        quoted_units: a.dialogue.quoted_units,
+        dash_units: a.dialogue.dash_units,
+        avg_unit_chars: a.dialogue.avg_unit_chars,
+        cliche_distinct: a.cliche.distinct_phrases,
+        conflict_hits: a.conflict.total_hits,
+        conflict_peak_position: a.conflict.peak_position,
+        scene_count: a.setting.scene_count,
+        recurring_places: a.setting.recurring_places,
+        recurring_measured: a.setting.places_measured,
+        unanchored_share: a.setting.unanchored_share,
+        thread_count: a.plot.thread_count,
+        turning_points: a.plot.turning_points.len() as u32,
+        explicit_hits: a.explicit.total_hits,
+        structure_model: a
+            .structure
+            .models
+            .iter()
+            .min_by_key(|m| (m.missing, m.displaced, std::cmp::Reverse(m.found)))
+            .map(|m| format!("{}（{}）", m.model, m.fit))
+            .unwrap_or_else(|| "未测量".into()),
+        structure_landmarks: a.structure.landmarks.len() as u32,
+        structure_acts: a.structure.acts.len() as u32,
+        structure_turns: a.structure.turn_count,
+        structure_issues: a.structure.issues.len() as u32,
+        timeline_markers: a.timeline.absolute_count
+            + a.timeline.partial_count
+            + a.timeline.relative_count
+            + a.timeline.vague_count,
+        timeline_vague: a.timeline.vague_count,
+        timeline_span_days: a.timeline.span_days,
+        backsteps: a.timeline.backsteps.len() as u32,
+        jumps: a.timeline.jumps.len() as u32,
+        themes: a
+            .theme
+            .themes
+            .iter()
+            .map(|t| (t.term.clone(), t.mentions))
+            .collect(),
+        cliche_phrases: a
+            .cliche
+            .phrases
+            .iter()
+            .map(|p| (p.phrase.clone(), p.count))
+            .collect(),
+        explicit_terms: a
+            .explicit
+            .terms
+            .iter()
+            .map(|t| (t.term.clone(), t.count))
+            .collect(),
         overall: a.assessment.overall,
         dimensions: a
             .assessment
