@@ -48,14 +48,15 @@ function Compare({ selection }: CompareProps) {
   };
 
   /**
-   * Export the comparison as Markdown, the same two steps as the analysis
-   * report: generate first, then ask where to save — a cancelled dialog costs
+   * Export the comparison, the same two steps as the analysis report:
+   * generate first, then ask where to save — a cancelled dialog costs
    * nothing, and the file is rendered by the same code path that produced
    * what is on screen. The projects are the run's, not the current
    * selection's: the file matches the results being looked at, even when the
-   * checkboxes have since moved on.
+   * checkboxes have since moved on. The PDF is typeset from the same
+   * Markdown by the same renderer the single-project export uses.
    */
-  async function exportReport() {
+  async function exportReport(kind: "md" | "pdf") {
     if (!run) return;
     setExporting(true);
     setExportMsg(null);
@@ -65,14 +66,21 @@ function Compare({ selection }: CompareProps) {
         { projectIds: run.key.split(",") }
       );
       const target = await save({
-        defaultPath: `${report.title}.md`,
-        filters: [{ name: "Markdown", extensions: ["md"] }],
+        defaultPath: `${report.title}.${kind}`,
+        filters:
+          kind === "md"
+            ? [{ name: "Markdown", extensions: ["md"] }]
+            : [{ name: "PDF", extensions: ["pdf"] }],
       });
       if (!target) {
         setExporting(false);
         return; // user cancelled the dialog
       }
-      await invoke("write_text_file", { path: target, contents: report.markdown });
+      if (kind === "md") {
+        await invoke("write_text_file", { path: target, contents: report.markdown });
+      } else {
+        await invoke("write_pdf_file", { path: target, markdown: report.markdown });
+      }
       setExportMsg(`已导出：${target}`);
     } catch (e) {
       setExportMsg(`导出失败：${String(e)}`);
@@ -227,13 +235,22 @@ function Compare({ selection }: CompareProps) {
         </div>
         <div className="flex items-center gap-2">
           {data && data.length >= 2 && (
-            <button
-              onClick={exportReport}
-              disabled={exporting}
-              className="px-4 py-2 bg-surface-alt text-text rounded-md border border-line hover:bg-fill transition-colors disabled:opacity-50"
-            >
-              {exporting ? "导出中…" : "导出报告"}
-            </button>
+            <>
+              <button
+                onClick={() => exportReport("md")}
+                disabled={exporting}
+                className="px-4 py-2 bg-surface-alt text-text rounded-md border border-line hover:bg-fill transition-colors disabled:opacity-50"
+              >
+                {exporting ? "导出中…" : "导出报告"}
+              </button>
+              <button
+                onClick={() => exportReport("pdf")}
+                disabled={exporting}
+                className="px-4 py-2 bg-surface-alt text-text rounded-md border border-line hover:bg-fill transition-colors disabled:opacity-50"
+              >
+                {exporting ? "导出中…" : "导出 PDF"}
+              </button>
+            </>
           )}
           {enoughSelected && (
             <button

@@ -146,6 +146,7 @@ pub fn run() {
             commands::report::report_export,
             commands::report::compare_report_generate,
             commands::report::write_text_file,
+            commands::report::write_pdf_file,
             commands::report::report_export_html,
             commands::report::report_export_pdf,
             commands::report::export_knowsphere

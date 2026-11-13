@@ -311,3 +311,19 @@ pub(crate) async fn write_text_file(path: String, contents: String) -> Result<St
     std::fs::write(&path, contents).map_err(|e| format!("写入文件失败：{e}"))?;
     Ok(path)
 }
+
+/// Lay out Markdown as a PDF and write it — the PDF save step for products
+/// that are not persisted reports, like the comparison report.
+///
+/// The typesetting is the same `render_pdf` the single-project export uses,
+/// so a comparison PDF looks like any other report; it runs on the blocking
+/// pool because typst compilation is the heaviest thing this app does.
+#[tauri::command]
+pub(crate) async fn write_pdf_file(path: String, markdown: String) -> Result<String, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || render_pdf(&markdown))
+        .await
+        .map_err(|e| format!("PDF 排版任务失败：{e}"))?
+        .map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| format!("写入 PDF 失败：{e}"))?;
+    Ok(path)
+}

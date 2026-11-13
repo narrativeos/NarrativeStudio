@@ -419,6 +419,33 @@ mod tests {
     }
 
     #[test]
+    fn comparison_markdown_lays_out_as_pdf() {
+        // The Compare export pipes the compare renderer straight into this
+        // renderer; its tables — including the — gap cells — must survive
+        // typst the same way the single-project report's do.
+        use crate::compare::{render_compare_markdown, CompareInput, CompareProject};
+        let a = CompareProject {
+            name: "书A",
+            top_words: vec![("的".into(), 7916), ("出版".into(), 6207)],
+            ..Default::default()
+        };
+        let b = CompareProject {
+            name: "书B",
+            top_words: vec![("的".into(), 10476), ("sub".into(), 1193)],
+            ..Default::default()
+        };
+        let md = render_compare_markdown(&CompareInput {
+            generated_at: chrono::DateTime::parse_from_rfc3339("2026-01-01T08:30:00Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+            projects: vec![a, b],
+            failed: vec![],
+        });
+        let pdf = render_pdf(&md).expect("comparison PDF");
+        assert!(pdf.starts_with(b"%PDF"));
+    }
+
+    #[test]
     fn typst_maps_the_report_markdown() {
         let out = render_typst(&sample());
         assert!(
