@@ -113,6 +113,48 @@ fn title_matches(title_norm: &str, content_norm: &str) -> bool {
     short.chars().count() >= 2 && long.contains(short)
 }
 
+/// CJK digits that can appear in a Chinese heading number.
+fn is_cjk_numeral(c: char) -> bool {
+    matches!(
+        c,
+        '〇' | '一' | '二' | '三' | '四' | '五' | '六' | '七' | '八' | '九' | '十' | '百'
+    )
+}
+
+/// Hierarchy level read off the title's own numbering.
+///
+/// popo exports tag chapters inconsistently — the same book gives 第一章
+/// level 1 and 第二章 level 2 — and a stack keyed on those raw numbers then
+/// nests 第二章 *under* 第一章. A recognizable pattern therefore wins over
+/// the exported level: 第X章/篇 → 1, 第X节 → 2, 一、二、… → 3. Unrecognized
+/// titles (栏目 blocks, 参考文献, …) keep their exported level.
+fn title_level(title: &str) -> Option<u32> {
+    let t = title.trim_start();
+    let digits_after = |prefix: &str| -> Option<(usize, String)> {
+        let rest = t.strip_prefix(prefix)?;
+        let n = rest
+            .chars()
+            .take_while(|c| is_cjk_numeral(*c) || c.is_ascii_digit())
+            .count();
+        if n == 0 {
+            return None;
+        }
+        Some((n, rest.chars().skip(n).collect()))
+    };
+    if let Some((_, after)) = digits_after("第") {
+        match after.chars().next() {
+            Some('章') | Some('篇') => return Some(1),
+            Some('节') => return Some(2),
+            _ => return None,
+        }
+    }
+    // 一、 / 十二、 / 1、 — an enumeration heading under a 节.
+    if let Some((_, after)) = digits_after("") {
+        return after.starts_with('、').then_some(3);
+    }
+    None
+}
+
 /// Assign `section_path` to blocks based on the popo TOC.
 ///
 /// Each TOC entry is matched to a semantic block by normalized title text,
@@ -121,7 +163,9 @@ fn title_matches(title_norm: &str, content_norm: &str) -> bool {
 /// non-title blocks only match on exact normalized equality.
 ///
 /// A level stack built from the matched entries produces hierarchical paths
-/// like `第一章 出版学的核心概念 / 第一节 出版物`. Blocks before the first
+/// like `第一章 出版学的核心概念 / 第一节 出版物`. The stack level comes from
+/// the title's numbering pattern when one is recognizable (`title_level`),
+/// falling back to the exported level otherwise. Blocks before the first
 /// matched entry keep their original `section_path`.
 ///
 /// Returns the number of TOC entries that were matched.
@@ -173,14 +217,15 @@ pub fn apply_toc(blocks: &mut [RawBlock], toc: &[TocEntry]) -> usize {
     let mut current_path: Vec<String> = Vec::new();
     for (bi, block) in blocks.iter_mut().enumerate() {
         if let Some(entry) = boundaries.get(&bi) {
+            let level = title_level(&entry.title).unwrap_or(entry.level);
             while stack
                 .last()
-                .map(|(lvl, _)| *lvl >= entry.level)
+                .map(|(lvl, _)| *lvl >= level)
                 .unwrap_or(false)
             {
                 stack.pop();
             }
-            stack.push((entry.level, entry.title.as_str()));
+            stack.push((level, entry.title.as_str()));
             current_path = stack.iter().map(|(_, t)| t.to_string()).collect();
         }
         if !current_path.is_empty() {
@@ -260,6 +305,55 @@ mod tests {
         assert_eq!(
             normalize_for_match("第一章 出版学的核心概念 …… 013"),
             "第一章出版学的核心概念013"
+        );
+    }
+
+    #[test]
+    fn test_title_level_from_pattern() {
+        assert_eq!(title_level("第一章 出版与出版学知识体系"), Some(1));
+        assert_eq!(title_level("第12章 数字出版"), Some(1));
+        assert_eq!(title_level("第三篇 出版产业"), Some(1));
+        assert_eq!(title_level("第五节“两个结合”与出版的文明使命"), Some(2));
+        assert_eq!(title_level("第十一节 数字出版"), Some(2));
+        assert_eq!(title_level("一、出版的文化本质"), Some(3));
+        assert_eq!(title_level("十二、赓续文脉的传统"), Some(3));
+        assert_eq!(title_level("1、起步"), Some(3));
+        // Not heading patterns: keep the exported level.
+        assert_eq!(title_level("【习言习语】"), None);
+        assert_eq!(title_level("思考题"), None);
+        assert_eq!(title_level("第一，要抓住重点"), None);
+        assert_eq!(title_level("参考文献"), None);
+    }
+
+    #[test]
+    fn test_apply_toc_title_pattern_beats_stray_levels() {
+        // popo exports that tag 第二章 level 2 must not nest it under 第一章.
+        let mut blocks = vec![
+            raw_block(1, "第一章 总论", "title"),
+            raw_block(2, "正文一", "text"),
+            raw_block(3, "第一节 内涵", "title"),
+            raw_block(4, "正文二", "text"),
+            raw_block(5, "第二章 分论", "title"),
+            raw_block(6, "第四节 工具", "title"),
+            raw_block(7, "一、法律工具", "title"),
+        ];
+        let toc = vec![
+            TocEntry { title: "第一章 总论".into(), level: 1 },
+            TocEntry { title: "第一节 内涵".into(), level: 2 },
+            TocEntry { title: "第二章 分论".into(), level: 2 },
+            TocEntry { title: "第四节 工具".into(), level: 2 },
+            TocEntry { title: "一、法律工具".into(), level: 3 },
+        ];
+        let matched = apply_toc(&mut blocks, &toc);
+        assert_eq!(matched, 5);
+        assert_eq!(blocks[4].section_path.as_deref().unwrap_or_default(), "第二章 分论");
+        assert_eq!(
+            blocks[5].section_path.as_deref().unwrap_or_default(),
+            "第二章 分论 / 第四节 工具"
+        );
+        assert_eq!(
+            blocks[6].section_path.as_deref().unwrap_or_default(),
+            "第二章 分论 / 第四节 工具 / 一、法律工具"
         );
     }
 
