@@ -1,0 +1,103 @@
+//! Binary: the sidecar's HTTP surface. Binds 127.0.0.1:4808 by default;
+//! STUDIO_SIDECAR_PORT / STUDIO_SIDECAR_BIND override. Port 4808 is chosen
+//! because 4801-4807 are already taken by LangFixer's own services (see that
+//! repo's docs/OPERATIONS.md port table).
+
+use axum::extract::DefaultBodyLimit;
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde_json::{json, Value};
+
+async fn healthz() -> Json<Value> {
+    Json(json!({
+        "contract_version": studio_serve::contract::contract_version(),
+        "version": studio_serve::metrics::SIDECAR_VERSION,
+        "capabilities": studio_serve::metrics::CAPABILITIES,
+    }))
+}
+
+async fn reference() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        studio_serve::contract::CONTRACT_JSON,
+    )
+}
+
+fn bad_request(msg: &str) -> Response {
+    (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response()
+}
+
+fn internal(msg: &str) -> Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(json!({ "error": msg })),
+    )
+        .into_response()
+}
+
+fn metrics_error(e: studio_serve::metrics::MetricsError) -> Response {
+    match e {
+        studio_serve::metrics::MetricsError::Request(msg) => bad_request(&msg),
+        other => internal(&other.to_string()),
+    }
+}
+
+async fn metrics_endpoint(Json(body): Json<Value>) -> Response {
+    let Some(text) = body.get("text").and_then(Value::as_str) else {
+        return bad_request("text is required");
+    };
+    let format = body.get("format").and_then(Value::as_str);
+    let digest = body.get("digest").and_then(Value::as_str);
+    match studio_serve::metrics::metrics_response(text, format, digest) {
+        Ok(response) => Json(response).into_response(),
+        Err(e) => metrics_error(e),
+    }
+}
+
+async fn diff_report_endpoint(Json(body): Json<Value>) -> Response {
+    let before = body.get("before").and_then(Value::as_str);
+    let after = body.get("after").and_then(Value::as_str);
+    let (Some(before), Some(after)) = (before, after) else {
+        return bad_request("before and after are required");
+    };
+    let format = body.get("format").and_then(Value::as_str);
+    let findings = body.get("findings");
+    match studio_serve::report::diff_markdown(before, after, format, findings) {
+        Ok(markdown) => Json(json!({ "markdown": markdown, "html": Value::Null })).into_response(),
+        Err(e) => metrics_error(e),
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    let port: u16 = std::env::var("STUDIO_SIDECAR_PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(4808);
+    let bind = std::env::var("STUDIO_SIDECAR_BIND").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let app = Router::new()
+        .route("/healthz", get(healthz))
+        .route("/reference", get(reference))
+        .route("/metrics", post(metrics_endpoint))
+        .route("/diff-report", post(diff_report_endpoint))
+        // Documents, not requests per byte: give the text field room.
+        .layer(DefaultBodyLimit::max(32 * 1024 * 1024));
+
+    let listener = match tokio::net::TcpListener::bind((bind.as_str(), port)).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("studio sidecar cannot bind {bind}:{port}: {e}");
+            std::process::exit(1);
+        }
+    };
+    eprintln!(
+        "studio sidecar {} listening on http://{bind}:{port}",
+        studio_serve::metrics::SIDECAR_VERSION
+    );
+    if let Err(e) = axum::serve(listener, app).await {
+        eprintln!("studio sidecar server error: {e}");
+        std::process::exit(1);
+    }
+}

@@ -6,6 +6,7 @@ members = [
     "crates/studio-analysis",
     "crates/studio-storage",
     "crates/studio-report",
+    "crates/studio-serve",
     "crates/studio-app/src-tauri",
 ]
 
@@ -31,6 +32,9 @@ uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 tracing = "0.1"
 sha2 = "0.10"
+# HTTP surface for the optional doc-metrics sidecar (studio-serve).
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 lunar-lite = "1.3"
 # Already in the dependency graph via Tauri; used directly to decode GB18030 /
 # GBK / GB2312 text files on import (see studio-import::encoding).

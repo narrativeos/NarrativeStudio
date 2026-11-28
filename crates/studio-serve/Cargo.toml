@@ -1,0 +1,22 @@
+[package]
+name = "studio-serve"
+description = "Contract-facing document-metrics sidecar for LangFixer (optional enhancement, like the nlp sidecar: no reverse dependency)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "studio-sidecar"
+path = "src/main.rs"
+
+[dependencies]
+studio-core = { workspace = true }
+studio-import = { workspace = true }
+studio-analysis = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
