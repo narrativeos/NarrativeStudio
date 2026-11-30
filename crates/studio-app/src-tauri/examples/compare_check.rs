@@ -13,8 +13,8 @@ use studio_analysis::{
     run_explicit_analysis, run_pacing_analysis, run_plot_analysis, run_review_checklist,
     run_setting_analysis, run_structure_analysis, run_t0_analysis, run_t1_analysis,
     run_theme_analysis, run_timeline_analysis, run_voice_analysis, Assessment, ChecklistSource,
-    ClicheStats, ConflictStats, DialogueStats, ExplicitStats, PacingStats, PlotStats,
-    SettingStats, StructureStats, T0Stats, T1Stats, ThemeStats, TimelineStats, VoiceStats,
+    ClicheStats, ConflictStats, DialogueStats, ExplicitStats, PacingStats, PlotStats, SettingStats,
+    StructureStats, T0Stats, T1Stats, ThemeStats, TimelineStats, VoiceStats,
 };
 use studio_core::project::Project;
 use studio_import::parse_semantic_result_enriched;
@@ -136,7 +136,11 @@ fn import_folder(conn: &duckdb::Connection, dir: &Path) -> (Uuid, String) {
     let project = create(conn, &project).expect("create project");
     let t = Instant::now();
     save_document(conn, project.project_id, &doc, None).expect("save document");
-    println!("[import] {} saved in {:.1}s", name, t.elapsed().as_secs_f64());
+    println!(
+        "[import] {} saved in {:.1}s",
+        name,
+        t.elapsed().as_secs_f64()
+    );
     (project.project_id, name)
 }
 
@@ -170,7 +174,7 @@ struct Bundle {
 }
 fn main() {
     let given: Vec<String> = std::env::args().skip(1).collect();
-    let defaults = vec![
+    let defaults = [
         "/Users/futuremeng/.TraceView/出版学基础教程-合稿3.0".to_string(),
         "/Users/futuremeng/.TraceView/出版学基础正文_2".to_string(),
     ];
@@ -181,7 +185,8 @@ fn main() {
     };
     assert!(dirs.len() >= 2, "need two project folders");
 
-    let db_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/tmp/compare_check.duckdb");
+    let db_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../target/tmp/compare_check.duckdb");
     std::fs::create_dir_all(db_path.parent().unwrap()).unwrap();
     let _ = std::fs::remove_file(&db_path);
     let conn = duckdb::Connection::open(&db_path).expect("open temp duckdb");
@@ -295,7 +300,9 @@ fn main() {
         std::collections::HashMap::new();
     for (bi, (_, b)) in books.iter().enumerate() {
         for (w, c) in &b.t0.top_words {
-            let e = freq.entry(w.clone()).or_insert_with(|| vec![None; books.len()]);
+            let e = freq
+                .entry(w.clone())
+                .or_insert_with(|| vec![None; books.len()]);
             e[bi] = Some(*c);
         }
     }
@@ -317,22 +324,26 @@ fn main() {
 
     // Punctuation, counted apart from the words above.
     for (name, b) in &books {
-        let top = b
-            .t0
-            .top_punctuation
-            .iter()
-            .take(8)
-            .map(|(p, c)| format!("{p}({c})"))
-            .collect::<Vec<_>>()
-            .join(" ");
-        println!("\n== 标点（{name}）== 共 {} 处: {top}", b.t0.punctuation_count);
+        let top =
+            b.t0.top_punctuation
+                .iter()
+                .take(8)
+                .map(|(p, c)| format!("{p}({c})"))
+                .collect::<Vec<_>>()
+                .join(" ");
+        println!(
+            "\n== 标点（{name}）== 共 {} 处: {top}",
+            b.t0.punctuation_count
+        );
     }
 
     let mut pfreq: std::collections::HashMap<String, Vec<Option<u32>>> =
         std::collections::HashMap::new();
     for (bi, (_, b)) in books.iter().enumerate() {
         for (p, c) in &b.t0.top_punctuation {
-            let e = pfreq.entry(p.clone()).or_insert_with(|| vec![None; books.len()]);
+            let e = pfreq
+                .entry(p.clone())
+                .or_insert_with(|| vec![None; books.len()]);
             e[bi] = Some(*c);
         }
     }
@@ -354,4 +365,3 @@ fn main() {
     let _ = std::fs::remove_file(&db_path);
     println!("\nOK: two-book compare pipeline passed.");
 }
-

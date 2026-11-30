@@ -5,5 +5,5 @@
 # To move forward: run `rustup update` locally, fix whatever the newer clippy
 # reports, then bump the channel here in the same commit.
 [toolchain]
-channel = "1.93.0"
+channel = "1.94.0"
 components = ["rustfmt", "clippy", "rust-analyzer"]

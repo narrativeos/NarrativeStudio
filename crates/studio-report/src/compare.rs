@@ -196,7 +196,10 @@ fn header(first: &str, projects: &[CompareProject]) -> String {
     for p in projects {
         row.push_str(&format!(" {} |", esc(p.name)));
     }
-    format!("{row}\n| --- |{}|\n", vec!["---:"; projects.len()].join("|"))
+    format!(
+        "{row}\n| --- |{}|\n",
+        vec!["---:"; projects.len()].join("|")
+    )
 }
 
 fn write_assessment(out: &mut String, projects: &[CompareProject]) {
@@ -232,7 +235,13 @@ fn write_metrics(out: &mut String, projects: &[CompareProject]) {
     let measured_ints = |get: fn(&CompareProject) -> u64| {
         projects
             .iter()
-            .map(|p| if p.measured { fmt_int(get(p)) } else { "未测量".into() })
+            .map(|p| {
+                if p.measured {
+                    fmt_int(get(p))
+                } else {
+                    "未测量".into()
+                }
+            })
             .collect::<Vec<_>>()
     };
     let rows: Vec<(&str, Vec<String>)> = vec![
@@ -244,19 +253,43 @@ fn write_metrics(out: &mut String, projects: &[CompareProject]) {
             "实体",
             projects
                 .iter()
-                .map(|p| if p.entities_measured { fmt_int(p.entities) } else { "未测量".into() })
+                .map(|p| {
+                    if p.entities_measured {
+                        fmt_int(p.entities)
+                    } else {
+                        "未测量".into()
+                    }
+                })
                 .collect(),
         ),
         ("名词信号", ints(|p| p.noun_signals)),
-        ("平均句长", projects.iter().map(|p| format!("{:.1}", p.avg_sentence_length)).collect()),
-        ("句长离散", projects.iter().map(|p| format!("{:.2}", p.sentence_cv)).collect()),
+        (
+            "平均句长",
+            projects
+                .iter()
+                .map(|p| format!("{:.1}", p.avg_sentence_length))
+                .collect(),
+        ),
+        (
+            "句长离散",
+            projects
+                .iter()
+                .map(|p| format!("{:.2}", p.sentence_cv))
+                .collect(),
+        ),
         (
             "每句子句数",
-            projects.iter().map(|p| format!("{:.2}", p.clauses_per_sentence)).collect(),
+            projects
+                .iter()
+                .map(|p| format!("{:.2}", p.clauses_per_sentence))
+                .collect(),
         ),
         (
             "第一人称占比",
-            projects.iter().map(|p| format!("{:.0}%", p.first_share * 100.0)).collect(),
+            projects
+                .iter()
+                .map(|p| format!("{:.0}%", p.first_share * 100.0))
+                .collect(),
         ),
     ];
     for (label, cells) in rows {
@@ -278,43 +311,157 @@ fn write_narrative(out: &mut String, projects: &[CompareProject]) {
     let rows: Vec<(&str, Vec<String>)> = vec![
         (
             "对话占比",
-            projects.iter().map(|p| format!("{:.0}%", p.dialogue_share * 100.0)).collect(),
+            projects
+                .iter()
+                .map(|p| format!("{:.0}%", p.dialogue_share * 100.0))
+                .collect(),
         ),
         (
             "最长对话单元",
-            projects.iter().map(|p| fmt_int(p.longest_dialogue_unit as u64)).collect(),
+            projects
+                .iter()
+                .map(|p| fmt_int(p.longest_dialogue_unit as u64))
+                .collect(),
         ),
-        ("陈词命中", projects.iter().map(|p| fmt_int(p.cliche_hits as u64)).collect()),
-        ("冲突密度", projects.iter().map(|p| format!("{:.1}", p.conflict_density)).collect()),
-        ("张力离散", projects.iter().map(|p| format!("{:.1}", p.tension_stdev)).collect()),
-        ("节奏评分", projects.iter().map(|p| format!("{:.1}", p.pace_score)).collect()),
-        ("剧情连贯", projects.iter().map(|p| format!("{:.1}", p.coherence_score)).collect()),
-        ("场景密度", projects.iter().map(|p| format!("{:.1}", p.env_density)).collect()),
-        ("对话单元数", projects.iter().map(|p| fmt_int(p.dialogue_units as u64)).collect()),
-        ("引号式对话单元", projects.iter().map(|p| fmt_int(p.quoted_units as u64)).collect()),
-        ("破折号式对话单元", projects.iter().map(|p| fmt_int(p.dash_units as u64)).collect()),
-        ("平均对话单元长度", projects.iter().map(|p| format!("{:.1}", p.avg_unit_chars)).collect()),
-        ("陈词短语种数", projects.iter().map(|p| fmt_int(p.cliche_distinct as u64)).collect()),
-        ("冲突总数", projects.iter().map(|p| fmt_int(p.conflict_hits as u64)).collect()),
+        (
+            "陈词命中",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.cliche_hits as u64))
+                .collect(),
+        ),
+        (
+            "冲突密度",
+            projects
+                .iter()
+                .map(|p| format!("{:.1}", p.conflict_density))
+                .collect(),
+        ),
+        (
+            "张力离散",
+            projects
+                .iter()
+                .map(|p| format!("{:.1}", p.tension_stdev))
+                .collect(),
+        ),
+        (
+            "节奏评分",
+            projects
+                .iter()
+                .map(|p| format!("{:.1}", p.pace_score))
+                .collect(),
+        ),
+        (
+            "剧情连贯",
+            projects
+                .iter()
+                .map(|p| format!("{:.1}", p.coherence_score))
+                .collect(),
+        ),
+        (
+            "场景密度",
+            projects
+                .iter()
+                .map(|p| format!("{:.1}", p.env_density))
+                .collect(),
+        ),
+        (
+            "对话单元数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.dialogue_units as u64))
+                .collect(),
+        ),
+        (
+            "引号式对话单元",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.quoted_units as u64))
+                .collect(),
+        ),
+        (
+            "破折号式对话单元",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.dash_units as u64))
+                .collect(),
+        ),
+        (
+            "平均对话单元长度",
+            projects
+                .iter()
+                .map(|p| format!("{:.1}", p.avg_unit_chars))
+                .collect(),
+        ),
+        (
+            "陈词短语种数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.cliche_distinct as u64))
+                .collect(),
+        ),
+        (
+            "冲突总数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.conflict_hits as u64))
+                .collect(),
+        ),
         (
             "冲突峰值位置",
-            projects.iter().map(|p| format!("{:.0}%", p.conflict_peak_position * 100.0)).collect(),
+            projects
+                .iter()
+                .map(|p| format!("{:.0}%", p.conflict_peak_position * 100.0))
+                .collect(),
         ),
-        ("场景数", projects.iter().map(|p| fmt_int(p.scene_count as u64)).collect()),
+        (
+            "场景数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.scene_count as u64))
+                .collect(),
+        ),
         (
             "重复场景数",
             projects
                 .iter()
-                .map(|p| if p.recurring_measured { fmt_int(p.recurring_places as u64) } else { "未测量".into() })
+                .map(|p| {
+                    if p.recurring_measured {
+                        fmt_int(p.recurring_places as u64)
+                    } else {
+                        "未测量".into()
+                    }
+                })
                 .collect(),
         ),
         (
             "未锚定场景占比",
-            projects.iter().map(|p| format!("{:.0}%", p.unanchored_share * 100.0)).collect(),
+            projects
+                .iter()
+                .map(|p| format!("{:.0}%", p.unanchored_share * 100.0))
+                .collect(),
         ),
-        ("剧情线数", projects.iter().map(|p| fmt_int(p.thread_count as u64)).collect()),
-        ("剧情转折点数", projects.iter().map(|p| fmt_int(p.turning_points as u64)).collect()),
-        ("直白内容命中", projects.iter().map(|p| fmt_int(p.explicit_hits as u64)).collect()),
+        (
+            "剧情线数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.thread_count as u64))
+                .collect(),
+        ),
+        (
+            "剧情转折点数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.turning_points as u64))
+                .collect(),
+        ),
+        (
+            "直白内容命中",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.explicit_hits as u64))
+                .collect(),
+        ),
     ];
     for (label, cells) in rows {
         out.push_str(&format!("| {label} |"));
@@ -333,15 +480,45 @@ fn write_structure(out: &mut String, projects: &[CompareProject]) {
     out.push_str("## 结构与时间线\n\n");
     out.push_str(&header("指标", projects));
     let rows: Vec<(&str, Vec<String>)> = vec![
-        ("结构模型（拟合）", projects.iter().map(|p| esc(&p.structure_model)).collect()),
+        (
+            "结构模型（拟合）",
+            projects.iter().map(|p| esc(&p.structure_model)).collect(),
+        ),
         (
             "结构地标数",
-            projects.iter().map(|p| fmt_int(p.structure_landmarks as u64)).collect(),
+            projects
+                .iter()
+                .map(|p| fmt_int(p.structure_landmarks as u64))
+                .collect(),
         ),
-        ("幕数", projects.iter().map(|p| fmt_int(p.structure_acts as u64)).collect()),
-        ("结构转折点数", projects.iter().map(|p| fmt_int(p.structure_turns as u64)).collect()),
-        ("结构问题数", projects.iter().map(|p| fmt_int(p.structure_issues as u64)).collect()),
-        ("时间标记数", projects.iter().map(|p| fmt_int(p.timeline_markers as u64)).collect()),
+        (
+            "幕数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.structure_acts as u64))
+                .collect(),
+        ),
+        (
+            "结构转折点数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.structure_turns as u64))
+                .collect(),
+        ),
+        (
+            "结构问题数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.structure_issues as u64))
+                .collect(),
+        ),
+        (
+            "时间标记数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.timeline_markers as u64))
+                .collect(),
+        ),
         (
             "模糊标记占比",
             projects
@@ -350,7 +527,10 @@ fn write_structure(out: &mut String, projects: &[CompareProject]) {
                     if p.timeline_markers == 0 {
                         "未测量".into()
                     } else {
-                        format!("{:.0}%", p.timeline_vague as f64 * 100.0 / p.timeline_markers as f64)
+                        format!(
+                            "{:.0}%",
+                            p.timeline_vague as f64 * 100.0 / p.timeline_markers as f64
+                        )
                     }
                 })
                 .collect(),
@@ -368,8 +548,17 @@ fn write_structure(out: &mut String, projects: &[CompareProject]) {
                 })
                 .collect(),
         ),
-        ("时间倒叙次数", projects.iter().map(|p| fmt_int(p.backsteps as u64)).collect()),
-        ("时间跳跃次数", projects.iter().map(|p| fmt_int(p.jumps as u64)).collect()),
+        (
+            "时间倒叙次数",
+            projects
+                .iter()
+                .map(|p| fmt_int(p.backsteps as u64))
+                .collect(),
+        ),
+        (
+            "时间跳跃次数",
+            projects.iter().map(|p| fmt_int(p.jumps as u64)).collect(),
+        ),
     ];
     for (label, cells) in rows {
         out.push_str(&format!("| {label} |"));
@@ -450,7 +639,11 @@ fn write_union<'a>(
     let mut rows: Vec<(&&str, &Vec<Option<u32>>, u32)> = table
         .iter()
         .map(|(label, counts)| {
-            (label, counts, counts.iter().filter_map(|c| *c).max().unwrap_or(0))
+            (
+                label,
+                counts,
+                counts.iter().filter_map(|c| *c).max().unwrap_or(0),
+            )
         })
         .collect();
     // Largest count first; ties by label in code-point order — the same rule
@@ -475,7 +668,7 @@ fn fmt_int(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, ch) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);
@@ -596,7 +789,10 @@ mod tests {
         // Structure rows print their verdicts; 书B dropped the 家 theme from
         // its table, which reads as a gap, not as zero mentions.
         assert!(md.contains("## 结构与时间线"), "{md}");
-        assert!(md.contains("| 结构模型（拟合） | three_act（matched） | three_act（matched） |"), "{md}");
+        assert!(
+            md.contains("| 结构模型（拟合） | three_act（matched） | three_act（matched） |"),
+            "{md}"
+        );
         assert!(md.contains("| 家 | 40 | — |"), "{md}");
         // Curves arrive as deciles: 书A's two segments land at the 12.5% and
         // 62.5% points; everywhere else — and all of 书B, which has no curve

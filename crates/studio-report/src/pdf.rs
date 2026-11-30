@@ -47,7 +47,11 @@ pub fn render_typst(markdown: &str) -> String {
     for block in &blocks {
         match block {
             Block::Heading(level, text) => {
-                out.push_str(&format!("{} {}\n\n", "=".repeat(*level), inline_typst(text)));
+                out.push_str(&format!(
+                    "{} {}\n\n",
+                    "=".repeat(*level),
+                    inline_typst(text)
+                ));
             }
             Block::Paragraph(text) => {
                 // Consecutive plain lines stay separate visual lines: a report
@@ -188,20 +192,22 @@ fn inline_typst(raw: &str) -> String {
                     index += 1;
                 }
             },
-            '_' if is_emphasis_open(&chars, index) => match find_emphasis_close(&chars, index + 1) {
-                Some(end) => {
-                    out.push('_');
-                    out.push_str(&inline_typst(
-                        &chars[index + 1..end].iter().collect::<String>(),
-                    ));
-                    out.push('_');
-                    index = end + 1;
+            '_' if is_emphasis_open(&chars, index) => {
+                match find_emphasis_close(&chars, index + 1) {
+                    Some(end) => {
+                        out.push('_');
+                        out.push_str(&inline_typst(
+                            &chars[index + 1..end].iter().collect::<String>(),
+                        ));
+                        out.push('_');
+                        index = end + 1;
+                    }
+                    None => {
+                        out.push_str("\\_");
+                        index += 1;
+                    }
                 }
-                None => {
-                    out.push_str("\\_");
-                    index += 1;
-                }
-            },
+            }
             other => {
                 escape_char(other, &mut out);
                 index += 1;
@@ -217,8 +223,22 @@ fn inline_typst(raw: &str) -> String {
 fn escape_char(c: char, out: &mut String) {
     if matches!(
         c,
-        '\\' | '#' | '$' | '%' | '&' | '*' | '_' | '`' | '<' | '>' | '@' | '|' | '[' | ']'
-            | '{' | '}' | '"'
+        '\\' | '#'
+            | '$'
+            | '%'
+            | '&'
+            | '*'
+            | '_'
+            | '`'
+            | '<'
+            | '>'
+            | '@'
+            | '|'
+            | '['
+            | ']'
+            | '{'
+            | '}'
+            | '"'
     ) {
         out.push('\\');
     }
@@ -331,9 +351,9 @@ impl ReportWorld {
             {
                 continue;
             }
-            if let Some((data, index)) = db.with_face_data(info.id, |data, index| {
-                (data.to_vec(), index)
-            }) {
+            if let Some((data, index)) =
+                db.with_face_data(info.id, |data, index| (data.to_vec(), index))
+            {
                 fonts.extend(Font::new(Bytes::new(data), index));
             }
         }

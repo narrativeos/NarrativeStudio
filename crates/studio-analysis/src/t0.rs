@@ -90,8 +90,7 @@ fn default_token_source() -> String {
 /// one character is punctuation or a symbol. Digits count as alphanumeric, so
 /// `2024` stays a word; `，` and `>` do not.
 fn is_punctuation_token(token: &Token) -> bool {
-    !token.text.chars().any(|c| c.is_alphanumeric())
-        && token.text.chars().any(is_punctuation_char)
+    !token.text.chars().any(|c| c.is_alphanumeric()) && token.text.chars().any(is_punctuation_char)
 }
 
 /// Run all T0 statistical analyses on the given document.
