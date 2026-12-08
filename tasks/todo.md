@@ -58,3 +58,11 @@ S4 /api 命令面 → S5 http 桥型 → S6 部署与文档。逐片提交，每
 ### 收口 ✅
 - [x] S2 studio-llm / S3 studio-pipeline / S4 /api 命令面 / S5 双桥型 / S6 部署与文档
 - 计划外修复：单项目报告的 AI 节原来只有 Quick 三维——补成八维
+
+---
+
+## Plan UI：路由 → 无头组件 → 无障碍（plan-ui.md）
+
+前置判断已与用户对齐：组件库永不进，只引路由与无头组件。
+U1 路由（hash，手写，深链接）→ U2 Radix 按需（Dialog 先行）→
+U3 设置页表单 → U4 a11y 基线 → U5 Web 体验补全。总计 ~2.5 天。
