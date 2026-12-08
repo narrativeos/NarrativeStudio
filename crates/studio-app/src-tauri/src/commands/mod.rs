@@ -5,3 +5,4 @@ pub mod analyze;
 pub mod import;
 pub mod project;
 pub mod report;
+pub mod settings;

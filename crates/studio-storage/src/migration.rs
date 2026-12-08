@@ -341,6 +341,25 @@ pub fn run_migrations(conn: &Connection) -> Result<()> {
     ",
     )?;
 
+    // v14: application settings.
+    //
+    // A small key/value table for configuration that survives restarts — the
+    // LLM endpoint, model and API key for the optional T2 Quick tier. The
+    // value under `llm.api_key` is a secret: it is never returned by
+    // `get_llm_config`, never logged, and never written into reports.
+    migrate(
+        conn,
+        14,
+        "create_settings",
+        "
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+    ",
+    )?;
+
     Ok(())
 }
 
@@ -387,15 +406,15 @@ mod tests {
 
         let count: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM information_schema.tables WHERE table_name IN 
-                 ('projects', 'documents', 'semantic_blocks', 'tokens', 'entities', 
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_name IN
+                 ('projects', 'documents', 'semantic_blocks', 'tokens', 'entities',
                   'noun_signals', 'analysis_results', 'concerns', 'reports',
-                  'entity_registry')",
+                  'entity_registry', 'settings')",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 10);
+        assert_eq!(count, 11);
     }
 
     #[test]

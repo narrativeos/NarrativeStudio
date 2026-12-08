@@ -6,6 +6,7 @@ use studio_storage::run_migrations;
 use tauri::Manager;
 
 mod commands;
+pub mod llm;
 
 /// Application state holding the storage layer.
 pub struct AppState {
@@ -134,6 +135,8 @@ pub fn run() {
             commands::project::list_projects,
             commands::project::create_project,
             commands::project::delete_project,
+            commands::settings::get_llm_config,
+            commands::settings::set_llm_config,
             commands::import::import_project,
             commands::import::import_text_file,
             commands::analyze::analyze_t0,
