@@ -46,7 +46,7 @@ Markdown 与页面一致。
 - [ ] Task B3: UI——分析页 AI 开关升级「AI 分析（Deep，8 项）」；5 个新
   AiPanel 落在对应 Section（角色 / 冲突 / 情节 / 建议 / 关注点）；
   `*_ai` 新字段照旧当可选
-- [ ] Task B4（候选，不阻塞）: 对比页 / 导出带 Deep 维度
+- [x] Task B4: 对比页 / 导出带 Deep 维度（八维全并排，未生成不折叠不丢书；compare 导出五新字段 + 五节 + 新测试）
 - [ ] Task B5: 文档同步（§6.5.2 状态注、§6.5.4 L2 并发表述核对、
   development.md 命令与缓存维度表）
 

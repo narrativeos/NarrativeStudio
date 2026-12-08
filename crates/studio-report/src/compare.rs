@@ -88,6 +88,13 @@ pub struct CompareProject<'a> {
     pub voice_ai: Option<String>,
     pub arc_ai: Option<String>,
     pub theme_ai: Option<String>,
+    /// The five Deep-tier descriptions, same stance: cache-read only, `None`
+    /// renders as 未生成. A Quick-only book has all five as `None`.
+    pub char_ai: Option<String>,
+    pub conflict_ai: Option<String>,
+    pub plotline_ai: Option<String>,
+    pub advice_ai: Option<String>,
+    pub concerns_ai: Option<String>,
     /// `(key, label, score)` — keys align one project's dimensions to the
     /// first project's axes, the same way the overlaid radar aligns them.
     pub dimensions: Vec<(String, String, f64)>,
@@ -590,6 +597,11 @@ fn write_ai_sections(out: &mut String, projects: &[CompareProject]) {
     write_ai_section(out, "AI 文风描述", projects, |p| &p.voice_ai);
     write_ai_section(out, "AI 叙事弧线识别", projects, |p| &p.arc_ai);
     write_ai_section(out, "AI 主题提取", projects, |p| &p.theme_ai);
+    write_ai_section(out, "AI 角色弧线", projects, |p| &p.char_ai);
+    write_ai_section(out, "AI 冲突分析", projects, |p| &p.conflict_ai);
+    write_ai_section(out, "AI 情节线提取", projects, |p| &p.plotline_ai);
+    write_ai_section(out, "AI 关键建议", projects, |p| &p.advice_ai);
+    write_ai_section(out, "AI 关注点", projects, |p| &p.concerns_ai);
 }
 
 fn write_ai_section<'a>(
@@ -794,6 +806,11 @@ mod tests {
             voice_ai: None,
             arc_ai: None,
             theme_ai: None,
+            char_ai: None,
+            conflict_ai: None,
+            plotline_ai: None,
+            advice_ai: None,
+            concerns_ai: None,
         }
     }
 
@@ -867,6 +884,39 @@ mod tests {
             .next()
             .unwrap();
         assert!(!arc.contains("书A\n\n未生成"));
+    }
+
+    #[test]
+    fn the_deep_dimensions_ride_along_too() {
+        // 书A ran the Deep tier and landed 角色弧线; 书B is Quick-only, so
+        // its five Deep rows all print 未生成 — the file says what the page
+        // says, and neither book is dropped from the comparison.
+        let mut a = project("书A");
+        a.char_ai = Some("A 的主角在第三分册转变。".into());
+        let md = render_compare_markdown(&CompareInput {
+            generated_at: at(),
+            projects: vec![a, project("书B")],
+            failed: vec![],
+        });
+        let char_section = md
+            .split("## AI 角色弧线")
+            .nth(1)
+            .unwrap()
+            .split("## AI 冲突分析")
+            .next()
+            .unwrap();
+        assert!(char_section.contains("A 的主角在第三分册转变。"));
+        assert!(char_section.contains("书B\n\n未生成"));
+        assert!(!char_section.contains("书A\n\n未生成"));
+        for title in [
+            "AI 角色弧线",
+            "AI 冲突分析",
+            "AI 情节线提取",
+            "AI 关键建议",
+            "AI 关注点",
+        ] {
+            assert!(md.contains(&format!("## {title}（AI 生成，非测量）")));
+        }
     }
 
     #[test]

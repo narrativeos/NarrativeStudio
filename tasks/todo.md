@@ -44,6 +44,6 @@
 - [x] Task B3: UI——五个新 AiPanel（角色/冲突/情节线/建议/关注点）；
   偏差：未加全局开关，Deep 由五个新面板的生成按钮触发（一点即八任务，
   Quick 三任务命中缓存复用）；分析页三 Quick 面板不变
-- [ ] Task B4（候选，不阻塞）: 对比页 / 导出带 Deep 维度
+- [x] Task B4: 对比页 / 导出带 Deep 维度（八维全并排 + 导出五节 + 新测试）
 - [x] Task B5: 文档同步（development 命令表/缓存维度/架构图 + product-design
   §6.5.2 实现状态/§6.5.4 并发表述/M4 补 Deep 条目 + studio-core LlmTier 注释）

@@ -342,6 +342,11 @@ pub(crate) async fn compare_report_generate(
             project.voice_ai = ok_description(bundle.voice_ai);
             project.arc_ai = ok_description(bundle.arc_ai);
             project.theme_ai = ok_description(bundle.theme_ai);
+            project.char_ai = ok_description(bundle.char_ai);
+            project.conflict_ai = ok_description(bundle.conflict_ai);
+            project.plotline_ai = ok_description(bundle.plotline_ai);
+            project.advice_ai = ok_description(bundle.advice_ai);
+            project.concerns_ai = ok_description(bundle.concerns_ai);
         }
     }
     let markdown = render_compare_markdown(&CompareInput {
@@ -472,6 +477,11 @@ fn compare_entry(a: &crate::commands::analyze::ProjectAnalysis) -> CompareProjec
         voice_ai: None,
         arc_ai: None,
         theme_ai: None,
+        char_ai: None,
+        conflict_ai: None,
+        plotline_ai: None,
+        advice_ai: None,
+        concerns_ai: None,
     }
 }
 

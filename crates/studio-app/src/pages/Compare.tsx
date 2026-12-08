@@ -840,6 +840,33 @@ function Compare({ selection }: CompareProps) {
                 data={data}
                 taskOf={(a) => aiBundles[a.project_id]?.theme_ai ?? null}
               />
+              {/* Deep 档五维度：同样只读缓存、同样口径。没跑过 Deep 的书
+                  五块都显示「未生成」——页面照实说，不折起来假装它们不存在。 */}
+              <AiCompareSection
+                title="AI 角色弧线对照"
+                data={data}
+                taskOf={(a) => aiBundles[a.project_id]?.char_ai ?? null}
+              />
+              <AiCompareSection
+                title="AI 冲突分析对照"
+                data={data}
+                taskOf={(a) => aiBundles[a.project_id]?.conflict_ai ?? null}
+              />
+              <AiCompareSection
+                title="AI 情节线提取对照"
+                data={data}
+                taskOf={(a) => aiBundles[a.project_id]?.plotline_ai ?? null}
+              />
+              <AiCompareSection
+                title="AI 关键建议对照"
+                data={data}
+                taskOf={(a) => aiBundles[a.project_id]?.advice_ai ?? null}
+              />
+              <AiCompareSection
+                title="AI 关注点对照"
+                data={data}
+                taskOf={(a) => aiBundles[a.project_id]?.concerns_ai ?? null}
+              />
 
               <UnionBars
                 title="高频词（跨项目 Top 20）"
