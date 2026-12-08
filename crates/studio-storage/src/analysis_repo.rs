@@ -47,14 +47,57 @@ pub fn save_result(
     score: Option<f32>,
     data: &str,
 ) -> Result<i64> {
-    let pid = project_id.to_string();
-    for sql in [
-        "DELETE FROM concerns WHERE result_id IN \
-         (SELECT result_id FROM analysis_results WHERE project_id = ? AND dimension = ? AND input_hash = ?)",
-        "DELETE FROM analysis_results WHERE project_id = ? AND dimension = ? AND input_hash = ?",
-    ] {
-        conn.execute(sql, params![pid, dimension, input_hash])
+    upsert_result(
+        conn,
+        project_id.to_string(),
+        dimension,
+        tier,
+        input_hash,
+        score,
+        data,
+    )
+}
+
+/// 缓存写入的正确形态是 upsert：同键在场就拿它的 result_id 按主键改写，
+/// 不在才拿序列号插入。为什么不用 DELETE+INSERT：真库上踩过 DuckDB 唯一
+/// 索引删除失败的坑（"Failed to delete all rows from index. Only deleted 0
+/// out of 1 rows"）——逐行等式说得 23 行在场、COUNT 却说 0，同一条谓词
+/// 在 DELETE 里匹配得到却删不动；主键 UPDATE 路径则干净得多。
+///
+/// 同键在场时 result_id 稳定——这是好事：concerns 子行不再因行被替换
+/// 而孤立，代价是旧子行要显式清（下面的 DELETE 就是干这个的）。
+fn upsert_result(
+    conn: &Connection,
+    pid: String,
+    dimension: &str,
+    tier: &str,
+    input_hash: &str,
+    score: Option<f32>,
+    data: &str,
+) -> Result<i64> {
+    let existing: Option<i64> = match conn.query_row(
+        "SELECT result_id FROM analysis_results \
+         WHERE project_id = ? AND dimension = ? AND input_hash = ?",
+        params![pid, dimension, input_hash],
+        |row| row.get(0),
+    ) {
+        Ok(id) => Some(id),
+        Err(duckdb::Error::QueryReturnedNoRows) => None,
+        Err(e) => return Err(crate::StudioError::Database(e.to_string())),
+    };
+
+    let now = chrono::Utc::now().to_rfc3339();
+    if let Some(result_id) = existing {
+        // 被替换行的 concerns 跟着清——与旧 DELETE 写法同义。
+        conn.execute("DELETE FROM concerns WHERE result_id = ?", [result_id])
             .map_err(|e| crate::StudioError::Database(e.to_string()))?;
+        conn.execute(
+            "UPDATE analysis_results SET tier = ?, score = ?, data = ?, computed_at = ? \
+             WHERE result_id = ?",
+            params![tier, score, data, now, result_id],
+        )
+        .map_err(|e| crate::StudioError::Database(e.to_string()))?;
+        return Ok(result_id);
     }
 
     let result_id: i64 = conn
@@ -75,7 +118,69 @@ pub fn save_result(
             input_hash,
             score,
             data,
-            chrono::Utc::now().to_rfc3339()
+            now
+        ],
+    )
+    .map_err(|e| crate::StudioError::Database(e.to_string()))?;
+
+    Ok(result_id)
+}
+
+/// [`upsert_result`] 的事务孪生：同一套相位在 Transaction 上的写法。
+/// 两份而不是泛型一份，因为 duckdb 的 Connection 与 Transaction 没有
+/// 公共抽象——为省三十行引入 trait object 不值得。
+fn upsert_result_tx(
+    tx: &Transaction,
+    pid: &str,
+    dimension: &str,
+    tier: &str,
+    input_hash: &str,
+    score: Option<f32>,
+    data: &str,
+) -> Result<i64> {
+    let existing: Option<i64> = match tx.query_row(
+        "SELECT result_id FROM analysis_results \
+         WHERE project_id = ? AND dimension = ? AND input_hash = ?",
+        params![pid, dimension, input_hash],
+        |row| row.get(0),
+    ) {
+        Ok(id) => Some(id),
+        Err(duckdb::Error::QueryReturnedNoRows) => None,
+        Err(e) => return Err(crate::StudioError::Database(e.to_string())),
+    };
+
+    let now = chrono::Utc::now().to_rfc3339();
+    if let Some(result_id) = existing {
+        tx.execute("DELETE FROM concerns WHERE result_id = ?", [result_id])
+            .map_err(|e| crate::StudioError::Database(e.to_string()))?;
+        tx.execute(
+            "UPDATE analysis_results SET tier = ?, score = ?, data = ?, computed_at = ? \
+             WHERE result_id = ?",
+            params![tier, score, data, now, result_id],
+        )
+        .map_err(|e| crate::StudioError::Database(e.to_string()))?;
+        return Ok(result_id);
+    }
+
+    let result_id: i64 = tx
+        .query_row("SELECT nextval('seq_analysis_results')", [], |row| {
+            row.get(0)
+        })
+        .map_err(|e| crate::StudioError::Database(e.to_string()))?;
+
+    tx.execute(
+        "INSERT INTO analysis_results \
+         (result_id, project_id, dimension, tier, input_hash, score, data, computed_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            result_id,
+            pid,
+            dimension,
+            tier,
+            input_hash,
+            score,
+            data,
+            now
         ],
     )
     .map_err(|e| crate::StudioError::Database(e.to_string()))?;
@@ -197,36 +302,17 @@ pub fn save_analysis_bundle(
 
     let mut assessment_id: Option<i64> = None;
     for dim in dimensions {
-        for sql in [
-            "DELETE FROM concerns WHERE result_id IN \
-             (SELECT result_id FROM analysis_results WHERE project_id = ? AND dimension = ? AND input_hash = ?)",
-            "DELETE FROM analysis_results WHERE project_id = ? AND dimension = ? AND input_hash = ?",
-        ] {
-            tx.execute(sql, params![pid.as_str(), dim.dimension, input_hash])
-                .map_err(|e| crate::StudioError::Database(e.to_string()))?;
-        }
-
-        let result_id: i64 = tx
-            .query_row("SELECT nextval('seq_analysis_results')", [], |row| {
-                row.get(0)
-            })
-            .map_err(|e| crate::StudioError::Database(e.to_string()))?;
-        tx.execute(
-            "INSERT INTO analysis_results \
-             (result_id, project_id, dimension, tier, input_hash, score, data, computed_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            params![
-                result_id,
-                pid.as_str(),
-                dim.dimension,
-                dim.tier,
-                input_hash,
-                dim.score,
-                dim.data,
-                chrono::Utc::now().to_rfc3339()
-            ],
-        )
-        .map_err(|e| crate::StudioError::Database(e.to_string()))?;
+        // 与 save_result 同一套 upsert（事务版）：同键在场按主键改写，
+        // 不在才插入——不再对 analysis_results 跑 DELETE。
+        let result_id = upsert_result_tx(
+            &tx,
+            pid.as_str(),
+            dim.dimension,
+            dim.tier,
+            input_hash,
+            dim.score,
+            dim.data,
+        )?;
 
         // The assessment row anchors the concern rows, like in `persist_analysis`.
         if dim.dimension == "assessment" {
