@@ -66,3 +66,11 @@ S4 /api 命令面 → S5 http 桥型 → S6 部署与文档。逐片提交，每
 前置判断已与用户对齐：组件库永不进，只引路由与无头组件。
 U1 路由（hash，手写，深链接）→ U2 Radix 按需（Dialog 先行）→
 U3 设置页表单 → U4 a11y 基线 → U5 Web 体验补全。总计 ~2.5 天。
+
+---
+
+## 总路线（plan-roadmap.md）——把散落欠账排成一条线
+
+R1 Deep token 实测回填（半天）→ R2 Web 面真浏览器验收 + 保存接线（1 天）→
+R3 MCP server（1 天，rmcp + studio-pipeline）→ R4 导入上云 multipart（1 天）→
+R5 UI 五切片照 plan-ui.md 跑（2.5 天）→ R6 CI 门补全（半天）。总计 ~6 天。
