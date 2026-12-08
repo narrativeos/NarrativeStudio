@@ -34,6 +34,7 @@ studio-serve 的两张面：**测量面**（LangFixer 调用的文档级指标 s
 | GET | `/api/projects/{id}/ai` | `get_ai_analysis` | 八维 AI 缓存读，绝不出网 |
 | POST | `/api/projects/{id}/ai/run` | `run_ai_analysis` | body `{"force": bool, "tier": "quick"\|"deep"}`；并行执行，error 不落库 |
 | GET | `/api/projects/{id}/report` | `report_generate` | 渲染 + 落库；与桌面导出逐字节同源 |
+| POST | `/api/render` | — | body `{"markdown", "format": "pdf"\|"html"}` → 打印产物字节（Web 面的保存在这里） |
 | POST | `/api/compare` | `compare_report_generate` | body `{"project_ids": [...]}`；对比绝不出网 |
 | GET | `/api/llm/config` | `get_llm_config` | 端点/模型/是否有 key（key 永不进响应） |
 | POST | `/api/llm/config` | `set_llm_config` | body `{"endpoint", "model", "api_key"?}`；留空 key 不修改 |

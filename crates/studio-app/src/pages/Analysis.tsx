@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke, isTauri } from "../lib/api";
+import { downloadText } from "../lib/download";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Panel, SectionTitle, StatCard, SECTION_ANCHOR } from "../components/Cards";
@@ -172,6 +173,11 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
   async function exportReport() {
     await runExport(setExporting, async () => {
       const report = await invoke<ReportMeta>("report_generate", { projectId });
+      if (!isTauri()) {
+        // Web 面：浏览器里没有文件对话框，保存就是下载。
+        downloadText(`${report.title}.md`, report.markdown, "text/markdown");
+        return "已导出到浏览器下载";
+      }
       const target = await save({
         defaultPath: `${report.title}.md`,
         filters: [{ name: "Markdown", extensions: ["md"] }],
@@ -255,6 +261,22 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
   async function exportPdf() {
     await runExport(setExportingPdf, async () => {
       const report = await invoke<ReportMeta>("report_generate", { projectId });
+      if (!isTauri()) {
+        const res = await fetch("/api/render", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ markdown: report.markdown, format: "pdf" }),
+        });
+        if (!res.ok) throw new Error(`PDF 渲染失败：HTTP ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${report.title}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+        return "已导出 PDF 到浏览器下载";
+      }
       const target = await save({
         title: "导出 PDF 报告",
         defaultPath: `${report.title}.pdf`,
@@ -276,6 +298,9 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
    */
   async function exportKnowsphere() {
     await runExport(setExportingKnowsphere, async () => {
+      if (!isTauri()) {
+        throw new Error("「知识球导出」还没接上 Web 面——用桌面端完成这一步");
+      }
       const target = await save({
         title: "导出知识球文件",
         defaultPath: `${data?.name ?? "project"}.knowsphere.json`,

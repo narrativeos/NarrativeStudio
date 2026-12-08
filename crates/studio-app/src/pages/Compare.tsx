@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "../lib/api";
+import { invoke, isTauri } from "../lib/api";
+import { downloadText } from "../lib/download";
 import { save } from "@tauri-apps/plugin-dialog";
 import { entityTotal, formatFixed, formatInt, formatPercent, wordsMeasured } from "../lib/format";
 import { unionCounts, radarSeries, seriesColor, normalizeCurve, type UnionRow } from "../lib/compare";
@@ -160,6 +161,29 @@ function Compare({ selection }: CompareProps) {
         "compare_report_generate",
         { projectIds: run.key.split(",") }
       );
+      if (!isTauri()) {
+        // Web 面：保存就是下载——md 直接 Blob，pdf 服务端排版。
+        if (kind === "md") {
+          downloadText(`${report.title}.md`, report.markdown, "text/markdown");
+        } else {
+          const res = await fetch("/api/render", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ markdown: report.markdown, format: "pdf" }),
+          });
+          if (!res.ok) throw new Error(`PDF 渲染失败：HTTP ${res.status}`);
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${report.title}.pdf`;
+          a.click();
+          URL.revokeObjectURL(url);
+        }
+        setExportMsg("已导出到浏览器下载");
+        setExporting(false);
+        return;
+      }
       const target = await save({
         defaultPath: `${report.title}.${kind}`,
         filters:

@@ -75,6 +75,7 @@ pub fn routes() -> Router<Arc<ApiState>> {
         .route("/api/projects/{id}/ai", get(project_ai))
         .route("/api/projects/{id}/ai/run", post(run_ai))
         .route("/api/projects/{id}/report", get(project_report))
+        .route("/api/render", post(render))
         .route("/api/compare", post(compare_report))
         .route("/api/llm/config", get(llm_config).post(set_llm_config))
 }
@@ -247,6 +248,39 @@ async fn project_report(
         "markdown": markdown,
         "exported_path": null,
     })))
+}
+
+// ---------- render ----------
+
+/// 把现成的 Markdown 渲染成打印产物——单项目报告的 PDF/HTML 与对比
+/// 报告的同一套排版，Web 面的保存靠它：浏览器里没有 typst 文件系统，
+/// 渲染发生在服务端，字节走 Content-Disposition 下载。md 不经这里：
+/// 前端直接 Blob 下载，省一次往返。
+async fn render(Json(body): Json<Value>) -> Response {
+    let Some(markdown) = body.get("markdown").and_then(Value::as_str) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "markdown 缺失" }))).into_response();
+    };
+    let format = body.get("format").and_then(Value::as_str).unwrap_or("pdf");
+    match format {
+        "pdf" => match studio_report::render_pdf(markdown) {
+            Ok(bytes) => (
+                [(axum::http::header::CONTENT_TYPE, "application/pdf")],
+                bytes,
+            )
+                .into_response(),
+            Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string() }))).into_response(),
+        },
+        "html" => (
+            [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            studio_report::render_html(markdown),
+        )
+            .into_response(),
+        other => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": format!("未知渲染格式: {other}（可用：pdf / html）") })),
+        )
+            .into_response(),
+    }
 }
 
 // ---------- compare ----------

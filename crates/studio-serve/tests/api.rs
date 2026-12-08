@@ -133,6 +133,44 @@ async fn the_command_face_answers_over_http() {
         .expect("oneshot");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
+    // 渲染路由：Web 面的保存在这里——md 不经它，pdf/html 经它。
+    for (format, expect_ct) in [("html", "text/html"), ("pdf", "application/pdf")] {
+        let response = api::routes()
+            .with_state(Arc::clone(&state))
+            .oneshot(
+                Request::post("/api/render")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({"markdown": "# 报告\n\n正文。", "format": format}).to_string(),
+                    ))
+                    .expect("request"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(response.status(), StatusCode::OK, "{format} 渲染");
+        let ct = response
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        assert!(ct.starts_with(expect_ct), "{format} 的内容类型：{ct}");
+    }
+    // 未知格式带原话。
+    let response = api::routes()
+        .with_state(Arc::clone(&state))
+        .oneshot(
+            Request::post("/api/render")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"markdown": "x", "format": "docx"}).to_string(),
+                ))
+                .expect("request"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
     // 坏 id 是 400 带原话，不是 500。
     let (status, body) = get_json(&state, "/api/projects/not-a-uuid/analysis").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
