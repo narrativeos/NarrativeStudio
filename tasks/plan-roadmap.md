@@ -49,10 +49,10 @@
 与桌面端一致的数字；无端点时 `run_ai_analysis` 的 skipped 原因如实上屏。
 
 ### R4: 导入上云（1 天，依赖 R2——浏览器链路先验过）
-- [ ] `POST /api/projects` multipart：文件字节 + 项目名，服务端走
+- [x] `POST /api/projects` multipart：文件字节 + 项目名，服务端走
   `studio-import` 同一解析，spawn_blocking，进度轮询（HTTP 无事件桥）
-- [ ] Home 页文件选择 + 上传态；成功后列表刷新
-- [ ] 编码探测沿用 `encoding_rs` 那条路（GB18030/GBK/GB2312）
+- [x] Home 页文件选择 + 上传态；成功后列表刷新
+- [x] 编码探测沿用 `encoding_rs` 那条路（GB18030/GBK/GB2312）
 
 **验收**：浏览器里把真书稿传上去，分析与桌面端导入同一项目逐字节一致。
 

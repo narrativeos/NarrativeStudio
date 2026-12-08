@@ -142,3 +142,27 @@ function dispatch(
       );
   }
 }
+/**
+ * Web 面的导入：multipart 把文件字节送上去，服务端走与桌面端
+ * `import_text_file` 同一套解析（encoding_rs 解码 → 文本块切分 → 落库）。
+ * 文件名杆即项目名；projectName 给「浏览器里不想用文件名」留口子。
+ */
+export async function importTextFileWeb(
+  file: File,
+  projectName?: string,
+): Promise<{ project_id: string; name: string }> {
+  const body = new FormData();
+  body.append("file", file);
+  if (projectName) body.append("name", projectName);
+  const res = await fetch("/api/projects", { method: "POST", body });
+  if (!res.ok) {
+    // 与 invoke 的 http 路径同一条纪律：后端的原话透传，不加工。
+    let message = `HTTP ${res.status}`;
+    try {
+      const data = await res.json();
+      if (typeof data.error === "string") message = data.error;
+    } catch { /* 非 JSON 错误体就报状态码 */ }
+    throw new Error(message);
+  }
+  return res.json();
+}

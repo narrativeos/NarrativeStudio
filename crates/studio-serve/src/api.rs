@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Multipart, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -70,7 +70,10 @@ fn parse_pid(raw: &str) -> Result<Uuid, ApiError> {
 /// The API surface, mounted onto the sidecar router by main.
 pub fn routes() -> Router<Arc<ApiState>> {
     Router::new()
-        .route("/api/projects", get(list_projects).delete(delete_project))
+        .route(
+            "/api/projects",
+            get(list_projects).post(import_project).delete(delete_project),
+        )
         .route("/api/projects/{id}/analysis", get(project_analysis))
         .route("/api/projects/{id}/ai", get(project_ai))
         .route("/api/projects/{id}/ai/run", post(run_ai))
@@ -93,6 +96,72 @@ async fn list_projects(State(state): State<Arc<ApiState>>) -> ApiResult<Value> {
         "created_at": p.created_at.to_rfc3339(),
         "updated_at": p.updated_at.to_rfc3339(),
     })).collect::<Vec<_>>())))
+}
+
+/// 浏览器里的导入：multipart 的文件字节 + 可选项目名，解析与落库走
+/// `studio_pipeline::import_text_file`——与桌面 `import_text_file` 同一套
+/// 解析，同一份字节进来，分析逐字节一致。解析放 spawn_blocking：
+/// 72 万字的稿子切块要几秒，工作线程不该被它占着。
+///
+/// 进度事件没有 HTTP 桥（Web 面轮询是 R5 的事）——上传态由前端自己的
+/// 请求状态表达，这里只回成败与原话。
+async fn import_project(
+    State(state): State<Arc<ApiState>>,
+    mut multipart: Multipart,
+) -> ApiResult<Value> {
+    let mut file_name: Option<String> = None;
+    let mut bytes: Option<Vec<u8>> = None;
+    let mut project_name: Option<String> = None;
+
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| ApiError(format!("multipart 解析失败：{e}")))?
+    {
+        match field.name().unwrap_or("") {
+            "file" => {
+                file_name = field.file_name().map(String::from);
+                bytes = Some(
+                    field
+                        .bytes()
+                        .await
+                        .map_err(|e| ApiError(format!("读文件字段失败：{e}")))?
+                        .to_vec(),
+                );
+            }
+            "name" => {
+                project_name = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|e| ApiError(format!("读项目名字段失败：{e}")))?
+                        .to_string(),
+                );
+            }
+            _ => {}
+        }
+    }
+
+    let file_name = file_name.filter(|n| !n.is_empty()).ok_or_else(|| {
+        ApiError("multipart 里没有 file 字段（或字段没有文件名）".into())
+    })?;
+    let bytes = bytes.ok_or_else(|| ApiError("multipart 里没有 file 字段".into()))?;
+    let project_name = project_name.filter(|n| !n.is_empty());
+
+    let conn = Arc::clone(&state.conn);
+    let (project_id, name) = tokio::task::spawn_blocking(move || {
+        let mut guard = conn.lock().unwrap_or_else(|e| e.into_inner());
+        studio_pipeline::import_text_file(&mut guard, &file_name, &bytes, project_name.as_deref())
+            .map(|p| (p.project_id.to_string(), p.name))
+            .map_err(ApiError)
+    })
+    .await
+    .map_err(|e| ApiError(format!("导入任务失败：{e}")))??;
+
+    Ok(Json(json!({
+        "project_id": project_id,
+        "name": name,
+    })))
 }
 
 /// 与桌面端 `delete_project` 同一句话：删的是项目行，文档行跟着外键走。

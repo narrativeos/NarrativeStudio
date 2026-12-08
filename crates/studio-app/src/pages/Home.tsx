@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "../lib/api";
+import { importTextFileWeb, invoke, isTauri } from "../lib/api";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import ProjectCard from "../components/ProjectCard";
@@ -27,6 +27,8 @@ function Home({ projects, onOpenProject, onImported }: HomeProps) {
   const [logs, setLogs] = useState<string[]>([]);
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
   const logBoxRef = useRef<HTMLDivElement | null>(null);
+  // Web 面的文件选择在浏览器里没有对话框——就是这根隐藏 input。
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // The two import paths are the first thing anyone needs a key for, and the
   // page is only this page while it is showing the list.
@@ -82,6 +84,11 @@ function Home({ projects, onOpenProject, onImported }: HomeProps) {
   }
 
   async function handleImport() {
+    if (!isTauri()) {
+      // 浏览器里没有「项目目录」——TraceView 目录是本地路径的形态，
+      // 快捷键在这里安静地什么都不做，不是坏，是没有那个世界。
+      return;
+    }
     const folderPath = await open({
       title: "选择 TraceView 项目文件夹",
       directory: true,
@@ -91,7 +98,31 @@ function Home({ projects, onOpenProject, onImported }: HomeProps) {
     await runImport("import_project", { projectPath: folderPath });
   }
 
+  /**
+   * Web 面的导入：点按钮点出文件选择，选中即上传。没有进度事件桥——
+   * 上传态就是请求本身的状态，成功一次刷新一次列表（与桌面端同一条
+   * 纪律：刷新只发生在「命令真的完成」的那条路上）。
+   */
+  async function uploadWeb(file: File) {
+    setImporting(true);
+    setError(null);
+    setLogs([`上传 ${file.name} …（解析在服务端）`]);
+    setProgress(null);
+    try {
+      await importTextFileWeb(file);
+      onImported();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function handleImportText() {
+    if (!isTauri()) {
+      fileInputRef.current?.click();
+      return;
+    }
     const filePath = await open({
       title: "选择 Markdown / TXT 文件",
       directory: false,
@@ -114,13 +145,26 @@ function Home({ projects, onOpenProject, onImported }: HomeProps) {
           >
             {importing ? "导入中…" : "导入 Markdown / TXT"}
           </button>
-          <button
-            onClick={handleImport}
-            disabled={importing}
-            className="px-4 py-2 bg-accent-soft text-accent rounded-md hover:bg-accent hover:text-surface transition-colors disabled:opacity-50"
-          >
-            {importing ? "导入中…" : "导入 TraceView 项目"}
-          </button>
+          {isTauri() && (
+            <button
+              onClick={handleImport}
+              disabled={importing}
+              className="px-4 py-2 bg-accent-soft text-accent rounded-md hover:bg-accent hover:text-surface transition-colors disabled:opacity-50"
+            >
+              {importing ? "导入中…" : "导入 TraceView 项目"}
+            </button>
+          )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".md,.markdown,.mdown,.mkd,.txt"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void uploadWeb(file);
+              e.target.value = "";
+            }}
+          />
         </div>
         {/* What each entry brings the engine, said where it can be read before
             choosing rather than behind a hover on one button. A plain-text file

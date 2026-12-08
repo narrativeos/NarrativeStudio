@@ -171,6 +171,53 @@ async fn the_command_face_answers_over_http() {
         .expect("oneshot");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
+    // 导入路由：multipart 的文件字节进同一套解析——浏览器里的保存与
+    // 桌面端的导入从此同源。
+    let boundary = "----studioboundary";
+    let body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"浏览器导讲稿.md\"\r\nContent-Type: text/markdown\r\n\r\n从前有座山，山里有座庙。\n\n\r\n--{boundary}--\r\n"
+    );
+    let response = api::routes()
+        .with_state(Arc::clone(&state))
+        .oneshot(
+            Request::post("/api/projects")
+                .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+                .body(Body::from(body))
+                .expect("request"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), StatusCode::OK, "multipart 导入");
+    let imported: Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .expect("body"),
+    )
+    .expect("json");
+    assert_eq!(imported["name"].as_str(), Some("浏览器导讲稿"));
+
+    // 导入完列表里有两本项目。
+    let (status, body) = get_json(&state, "/api/projects").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body.as_array().expect("array").len(), 2);
+
+    // 坏后缀带原话拒收。
+    let boundary = "----badboundary";
+    let body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"书稿.docx\"\r\n\r\n正文\r\n--{boundary}--\r\n"
+    );
+    let response = api::routes()
+        .with_state(Arc::clone(&state))
+        .oneshot(
+            Request::post("/api/projects")
+                .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+                .body(Body::from(body))
+                .expect("request"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
     // 坏 id 是 400 带原话，不是 500。
     let (status, body) = get_json(&state, "/api/projects/not-a-uuid/analysis").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);

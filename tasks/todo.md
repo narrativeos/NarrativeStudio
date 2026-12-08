@@ -86,3 +86,5 @@ R2 Web 面验收 ✅（真浏览器 Orca 八项全绿：列表/分析/AI/报告/
 
 fix(storage) 缓存写入改 upsert ✅（真库踩中 DuckDB 唯一索引删除失败；主键改写路径绕开，32 项存储测试绿）
 R3 MCP server ✅（studio-mcp crate + 六工具 + stdio 真库验收 + .mcp.json 样例 + docs/MCP.md）
+
+R4 导入上云 ✅（multipart 路由 + pipeline 导入相位 + Home Web 分支；真浏览器 741KB 书稿上传→分析渲染验收）

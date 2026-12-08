@@ -28,7 +28,8 @@ studio-serve 的两张面：**测量面**（LangFixer 调用的文档级指标 s
 
 | 方法 | 路径 | 对应桌面命令 | 说明 |
 |---|---|---|---|
-| GET | `/api/projects` | `list_projects` | 项目清单 |
+| GET | `/api/projects` | `list_projects` |
+| POST | `/api/projects` | — | multipart：`file` 字段（.md/.txt 字节）+ 可选 `name`；与桌面 `import_text_file` 同一套解析 | 项目清单 |
 | DELETE | `/api/projects/{id}` | `delete_project` | 删项目行 |
 | GET | `/api/projects/{id}/analysis?force=true` | `analyze_project` | 全量分析；缓存按内容哈希命中，`force` 重算 |
 | GET | `/api/projects/{id}/ai` | `get_ai_analysis` | 八维 AI 缓存读，绝不出网 |

@@ -17,6 +17,7 @@
 
 pub mod ai;
 pub mod analysis;
+pub mod import;
 pub mod report;
 
 pub use ai::{
@@ -29,3 +30,4 @@ pub use analysis::{
     compute_analysis, load_project_document, persist_analysis, prepare_analysis, Prepared,
     ProjectAnalysis,
 };
+pub use import::import_text_file;

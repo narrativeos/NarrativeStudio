@@ -3,7 +3,7 @@
  * 点名报「用桌面端」。不测 fetch 本身——测的是 dispatch 那张表。
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "./api";
+import { importTextFileWeb, invoke } from "./api";
 
 function mockFetch(handler: (url: string, init?: RequestInit) => unknown) {
   const fn = vi.fn(async (url: string, init?: RequestInit) => {
@@ -83,6 +83,39 @@ describe("invoke 的 http 桥", () => {
     await expect(invoke("write_text_file", { path: "/tmp/x", contents: "x" })).rejects.toThrow(
       "还没接上 Web 面",
     );
+  });
+
+  it("Web 导入：multipart 上真库，错误原话透传", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => {
+      return new Response(JSON.stringify({ project_id: "p1", name: "浏览器导讲稿" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File(["正文"], "浏览器导讲稿.md", { type: "text/markdown" });
+    const result = await importTextFileWeb(file);
+    expect(result.name).toBe("浏览器导讲稿");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/projects");
+    expect((init as RequestInit).method).toBe("POST");
+    expect((init as RequestInit).body).toBeInstanceOf(FormData);
+    vi.unstubAllGlobals();
+
+    // 服务端拒收时原话透传，不加工。
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        return new Response(JSON.stringify({ error: "书稿.docx 不是可导入的文本文件" }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }),
+    );
+    await expect(importTextFileWeb(new File(["x"], "书稿.docx"))).rejects.toThrow(
+      "不是可导入的文本文件",
+    );
+    vi.unstubAllGlobals();
   });
 
   it("force 只认显式 true", async () => {
