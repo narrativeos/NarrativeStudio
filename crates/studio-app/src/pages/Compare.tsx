@@ -48,6 +48,68 @@ function bestStructureModel(a: ProjectAnalysis): string {
   return `${best.model}（${best.fit}）`;
 }
 
+/** One AI dimension of the comparison: each book's cached description beside
+ *  the others'. Nothing here asks a model anything — the texts come from each
+ *  book's own cache — and the note says so in the reader's language. A book
+ *  that never generated shows 未生成; a skipped book names why, so 「还没写」
+ *  and 「写不了」 don't read the same. */
+function AiCompareSection({
+  title,
+  data,
+  taskOf,
+}: {
+  title: string;
+  data: ProjectAnalysis[];
+  taskOf: (a: ProjectAnalysis) => AiTask | null;
+}) {
+  return (
+    <section className="p-4 bg-surface-alt rounded-lg border border-line">
+      <h3 className="text-sm font-medium text-text-muted mb-3">
+        {title}
+        <span className="ml-2 px-2 py-0.5 rounded border border-accent/40 bg-accent-soft text-accent text-xs font-normal align-middle">
+          AI 生成，非测量
+        </span>
+      </h3>
+      <div className="flex flex-wrap gap-4">
+        {data.map((a, i) => {
+          const task = taskOf(a);
+          return (
+            <div
+              key={a.project_id}
+              className="min-w-[18rem] flex-1 rounded border border-line/60 bg-surface p-3"
+            >
+              <div className="flex items-center gap-2 mb-2 text-sm">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ background: seriesColor(i) }}
+                />
+                <span className="truncate">{a.name}</span>
+              </div>
+              {task?.status === "ok" ? (
+                <>
+                  <p className="text-sm whitespace-pre-wrap leading-relaxed">{task.text}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                    <span className="font-mono">{task.model}</span>
+                    <span aria-hidden>·</span>
+                    <span>{new Date(task.generated_at).toLocaleString()}</span>
+                  </div>
+                </>
+              ) : task?.status === "skipped" ? (
+                <p className="text-sm text-text-muted">未生成：{task.reason}</p>
+              ) : (
+                <p className="text-sm text-text-muted">未生成</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-xs text-text-muted mt-3 pt-2 border-t border-line/60">
+        描述是 AI 读稿写的，不参与评分与清单；这一页只读各本书已生成的描述，不会把稿子发给任何端点。某本书还没生成过，就显示「未生成」，去这本书的分析页可以生成。
+      </p>
+    </section>
+  );
+}
+
 function Compare({ selection }: CompareProps) {
   // Analysis runs only when the user asks for it: ticking projects is cheap,
   // running a full analysis bundle over several big books is not. A run is
@@ -63,10 +125,10 @@ function Compare({ selection }: CompareProps) {
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
-  // Each book's cached 文风描述, read once per finished run through
-  // get_ai_analysis — cache-read only: 对比绝不出网. A book with no generated
-  // description (or a failed read) maps to null and renders 未生成.
-  const [voiceAi, setVoiceAi] = useState<Record<string, AiTask | null>>({});
+  // Each book's three cached AI descriptions, read once per finished run
+  // through get_ai_analysis — cache-read only: 对比绝不出网. A book with no
+  // generated descriptions (or a failed read) maps to null and renders 未生成.
+  const [aiBundles, setAiBundles] = useState<Record<string, AiAnalysis | null>>({});
 
   const selectedIds = useMemo(() => Array.from(selection), [selection]);
   const depKey = selectedIds.join(",");
@@ -143,9 +205,9 @@ function Compare({ selection }: CompareProps) {
     };
   }, [run]);
 
-  // Pull the 文风描述s for the books this run actually analyzed, once its
-  // results land. Silent per book: a missing row or a read failure is just
-  // that book showing 未生成, never a comparison that stops working.
+  // Pull the three AI descriptions for the books this run actually analyzed,
+  // once its results land. Silent per book: a missing row or a read failure is
+  // just that book showing 未生成, never a comparison that stops working.
   useEffect(() => {
     if (!run || !result || result.id !== run.id) return;
     const ids = result.outcomes
@@ -155,11 +217,11 @@ function Compare({ selection }: CompareProps) {
     Promise.all(
       ids.map((id) =>
         invoke<AiAnalysis>("get_ai_analysis", { projectId: id })
-          .then((bundle) => [id, bundle.voice_ai ?? null] as const)
+          .then((bundle) => [id, bundle] as const)
           .catch(() => [id, null] as const),
       ),
     ).then((pairs) => {
-      if (!cancelled) setVoiceAi(Object.fromEntries(pairs));
+      if (!cancelled) setAiBundles(Object.fromEntries(pairs));
     });
     return () => {
       cancelled = true;
@@ -758,54 +820,26 @@ function Compare({ selection }: CompareProps) {
                 </p>
               </section>
 
-              {/* 文风描述（AI）side by side: two books' 描述 read next to each
-                  other is the point of this section. Nothing here asks a model
-                  anything — the texts come from each book's own cache — and
-                  the note says so in the reader's language. */}
-              <section className="p-4 bg-surface-alt rounded-lg border border-line">
-                <h3 className="text-sm font-medium text-text-muted mb-3">
-                  AI 文风描述对照
-                  <span className="ml-2 px-2 py-0.5 rounded border border-accent/40 bg-accent-soft text-accent text-xs font-normal align-middle">
-                    AI 生成，非测量
-                  </span>
-                </h3>
-                <div className="flex flex-wrap gap-4">
-                  {data.map((a, i) => {
-                    const task = voiceAi[a.project_id];
-                    return (
-                      <div
-                        key={a.project_id}
-                        className="min-w-[18rem] flex-1 rounded border border-line/60 bg-surface p-3"
-                      >
-                        <div className="flex items-center gap-2 mb-2 text-sm">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ background: seriesColor(i) }}
-                          />
-                          <span className="truncate">{a.name}</span>
-                        </div>
-                        {task?.status === "ok" ? (
-                          <>
-                            <p className="text-sm whitespace-pre-wrap leading-relaxed">
-                              {task.text}
-                            </p>
-                            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-text-muted">
-                              <span className="font-mono">{task.model}</span>
-                              <span aria-hidden>·</span>
-                              <span>{new Date(task.generated_at).toLocaleString()}</span>
-                            </div>
-                          </>
-                        ) : (
-                          <p className="text-sm text-text-muted">未生成</p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                <p className="text-xs text-text-muted mt-3 pt-2 border-t border-line/60">
-                  描述是 AI 读稿写的，不参与评分与清单；这一页只读各本书已生成的描述，不会把稿子发给任何端点。某本书还没生成过，就显示「未生成」，去这本书的分析页可以生成。
-                </p>
-              </section>
+              {/* 文风 / 弧线 / 主题（AI）side by side: two books' descriptions
+                  read next to each other is the point of these sections.
+                  Nothing here asks a model anything — the texts come from each
+                  book's own cache — and the note says so in the reader's
+                  language. */}
+              <AiCompareSection
+                title="AI 文风描述对照"
+                data={data}
+                taskOf={(a) => aiBundles[a.project_id]?.voice_ai ?? null}
+              />
+              <AiCompareSection
+                title="AI 叙事弧线识别对照"
+                data={data}
+                taskOf={(a) => aiBundles[a.project_id]?.arc_ai ?? null}
+              />
+              <AiCompareSection
+                title="AI 主题提取对照"
+                data={data}
+                taskOf={(a) => aiBundles[a.project_id]?.theme_ai ?? null}
+              />
 
               <UnionBars
                 title="高频词（跨项目 Top 20）"
