@@ -7,6 +7,7 @@ members = [
     "crates/studio-storage",
     "crates/studio-report",
     "crates/studio-llm",
+    "crates/studio-pipeline",
     "crates/studio-serve",
     "crates/studio-app/src-tauri",
 ]
@@ -25,6 +26,7 @@ studio-analysis = { path = "crates/studio-analysis" }
 studio-storage = { path = "crates/studio-storage" }
 studio-report = { path = "crates/studio-report" }
 studio-llm = { path = "crates/studio-llm" }
+studio-pipeline = { path = "crates/studio-pipeline" }
 
 # External dependencies
 serde = { version = "1", features = ["derive"] }

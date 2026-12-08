@@ -1,0 +1,19 @@
+[package]
+name = "studio-pipeline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "编排共享层：统计分析与 T2 AI 任务的相位化编排（准备/执行/落库）。桌面端与 API 服务两面共用同一套缓存语义——同库同哈希，两面读到的永远是同一份结果。"
+
+[dependencies]
+studio-core = { path = "../studio-core" }
+studio-analysis = { path = "../studio-analysis" }
+studio-storage = { path = "../studio-storage" }
+studio-llm = { path = "../studio-llm" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+duckdb = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+tokio = { workspace = true }

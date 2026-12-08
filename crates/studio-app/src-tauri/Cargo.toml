@@ -30,6 +30,7 @@ uuid = { version = "1", features = ["v4"] }
 # studio-llm (shared with the API server face); src-tauri re-exports it as
 # `crate::llm` so command call sites keep their shape.
 studio-llm = { path = "../../studio-llm" }
+studio-pipeline = { path = "../../studio-pipeline" }
 reqwest = { workspace = true }
 # tokio::join! for the three concurrent Quick-tier calls in commands/ai.rs;
 # Tauri already runs commands on this runtime.

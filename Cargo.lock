@@ -5073,6 +5073,7 @@ dependencies = [
  "studio-core",
  "studio-import",
  "studio-llm",
+ "studio-pipeline",
  "studio-report",
  "studio-storage",
  "tauri",
@@ -5114,6 +5115,22 @@ dependencies = [
  "serde",
  "serde_json",
  "studio-storage",
+]
+
+[[package]]
+name = "studio-pipeline"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "duckdb",
+ "serde",
+ "serde_json",
+ "studio-analysis",
+ "studio-core",
+ "studio-llm",
+ "studio-storage",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
