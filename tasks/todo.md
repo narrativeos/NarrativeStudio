@@ -54,3 +54,7 @@
 
 一个引擎三张面：桌面（已有）+ API 服务 + Web 面。S2 studio-llm → S3 studio-pipeline →
 S4 /api 命令面 → S5 http 桥型 → S6 部署与文档。逐片提交，每片全绿。
+
+### 收口 ✅
+- [x] S2 studio-llm / S3 studio-pipeline / S4 /api 命令面 / S5 双桥型 / S6 部署与文档
+- 计划外修复：单项目报告的 AI 节原来只有 Quick 三维——补成八维

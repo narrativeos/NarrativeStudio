@@ -42,21 +42,21 @@ NarrativeStudio/
 ## 切片（每片编译 + 测试绿 + 独立提交）
 
 - [x] Task S1: 本计划
-- [ ] Task S2: `studio-llm` crate——llm.rs 整体搬家（依赖只有 storage + reqwest，
+- [x] Task S2: `studio-llm` crate——llm.rs 整体搬家（依赖只有 storage + reqwest，
   干净）；studio-app 以 `pub use studio_llm as llm` 保持 `crate::llm::` 调用点不动
-- [ ] Task S3: `studio-pipeline` crate——编排搬家：
+- [x] Task S3: `studio-pipeline` crate——编排搬家：
   - 统计侧：`ProjectAnalysis` / `analyze_project` / `load_project_document` /
     `persist_analysis` / `cached_analysis`（从 commands/analyze.rs）
   - AI 侧：`AiTask` / `AiAnalysis` / 八维规格与缓存 / 并行任务核心（从 commands/ai.rs，
     事件发射改为回调参数——桌面传事件版，API 传 no-op）
   - 报告侧：报告 Markdown 生成 + 对比 Markdown（从 commands/report.rs 的缓存读部分）
   - studio-app 命令改薄壳：签名与行为不变，纯委托
-- [ ] Task S4: `studio-serve` 升 API 服务——/api 命令面（JSON in/out）：
+- [x] Task S4: `studio-serve` 升 API 服务——/api 命令面（JSON in/out）：
   projects 列表/删除、analyze（带 force）、ai get/run（tier+force）、llm config 读写、
   report 生成、compare 生成；既有 4 条 sidecar 路由不动；集成测试打真库
-- [ ] Task S5: Web 面——`bridge.ts` 增 "http" 桥型（探测 API 可达）；transport 把
+- [x] Task S5: Web 面——`bridge.ts` 增 "http" 桥型（探测 API 可达）；transport 把
   invoke(cmd, args) 映射到 REST；`pnpm dev` 走 vite 代理；studio-serve 挂 dist 静态目录
-- [ ] Task S6: 部署与文档——Dockerfile、scripts/build.sh + dev.sh、
+- [x] Task S6: 部署与文档——Dockerfile、scripts/build.sh + dev.sh、
   docs/API.md + OPERATIONS.md、development.md 架构图更新
 
 ## 不做（记录理由）
@@ -67,3 +67,13 @@ NarrativeStudio/
 - **MCP server**：LangFixer 也没有；要做得另开计划
 - **鉴权/多用户**：LangFixer api-server 有 auth；NarrativeStudio 是单机单人形态，
   绑 127.0.0.1 或内网自部署即可，S4 不做账号
+## 收口记录（2026-12-08）
+
+- S2 `52ef8aa`：studio-llm 搬家
+- S3 `638d597` + S4a `fd9428e`：studio-pipeline 中枢（含报告侧共享层）
+- S4b `93ff8df`：/api 命令面八路由 + 集成测试
+- S5 `6599606`：双桥型（http 运输 + 静态托管 + vite 代理）
+- S6：Dockerfile + scripts + docs/API.md + OPERATIONS.md（本提交）
+
+计划外收益：修掉一个真 bug——报告侧 ai_report_tasks 原来只送三个 Quick
+维度进 Markdown，Deep 五维在单项目报告里永远印「未生成」；S4a 顺带补齐八维。

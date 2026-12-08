@@ -164,7 +164,11 @@ NarrativeStudio/
 │   │       ├── markdown.rs         # Markdown 报告
 │   │       └── knowsphere.rs       # .knowsphere.json 渲染器（NarratSphere 导出）
 │   │
-│   └── studio-app/                 # Tauri 应用
+│   ├── studio-llm/                 # OpenAI 兼容 LLM 客户端（八维描述唯一出网口，两面共用）
+│   ├── studio-pipeline/            # 编排共享层：analysis / ai / report 相位化（prepare/execute/persist）
+│   ├── studio-serve/               # 测量 sidecar + /api 命令面 + Web 面静态托管（同一进程）
+│   │
+│   └── studio-app/                 # Tauri 应用（桌面面；命令面变薄壳，编排全在 studio-pipeline）
 │       ├── package.json
 │       ├── src/                    # 前端 (React，无状态库/图表库)
 │       │   ├── main.tsx  App.tsx  types.ts
@@ -182,12 +186,20 @@ NarrativeStudio/
 │                   ├── mod.rs
 │                   ├── project.rs  # list / create / delete
 │                   ├── import.rs   # import_project（spawn_blocking + 进度事件）
-│                   ├── analyze.rs  # analyze_project(_inner) / 缓存 / 文档读取
-│                   └── report.rs   # report_* / export_knowsphere
+│                   ├── ai.rs       # 薄壳：run/get_ai_analysis 委托 pipeline + ai-progress 事件
+│                   ├── analyze.rs  # 薄壳：委托 studio-pipeline 相位
+│                   ├── settings.rs # LLM 配置读写
+│                   └── report.rs   # 薄壳：report_* / export_knowsphere
 │
+├── deploy/Dockerfile               # API + Web 同进程镜像（数据卷 /data）
+├── scripts/
+│   ├── build.sh                    # workspace 构建 + 前端 dist
+│   └── dev.sh                      # 桌面端开发实例
 ├── docs/
 │   ├── product-design.md
 │   ├── development.md              # 本文档
+│   ├── API.md                      # 测量面 + 命令面端点参考
+│   ├── OPERATIONS.md               # 三种跑法 / 故障处置 / 缓存重试语义
 │   └── README.md
 ├── .github/
 │   └── workflows/
