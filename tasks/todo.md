@@ -47,3 +47,10 @@
 - [x] Task B4: 对比页 / 导出带 Deep 维度（八维全并排 + 导出五节 + 新测试）
 - [x] Task B5: 文档同步（development 命令表/缓存维度/架构图 + product-design
   §6.5.2 实现状态/§6.5.4 并发表述/M4 补 Deep 条目 + studio-core LlmTier 注释）
+
+---
+
+## Plan 5：架构对齐 LangFixer（plan-api-web.md）
+
+一个引擎三张面：桌面（已有）+ API 服务 + Web 面。S2 studio-llm → S3 studio-pipeline →
+S4 /api 命令面 → S5 http 桥型 → S6 部署与文档。逐片提交，每片全绿。
