@@ -309,22 +309,6 @@ pub(crate) fn cached_ai_bundle(conn: &duckdb::Connection, pid: Uuid) -> Result<A
     bundle_from(results)
 }
 
-/// The one book's generated 文风描述, if it has one: cache-read only, for the
-/// compare paths (page and export), which must never put text on the wire. A
-/// book that never generated one — or generated a skipped/error verdict — is
-/// `None`, and the compare renders 「未生成」.
-pub(crate) fn cached_voice_text(
-    conn: &duckdb::Connection,
-    pid: Uuid,
-) -> Result<Option<String>, String> {
-    let doc = load_project_document(conn, pid)?;
-    let input_hash = document_hash(&doc).map_err(|e| e.to_string())?;
-    match cached_task(conn, pid, D_VOICE_AI, &input_hash)? {
-        Some(AiTask::Ok { text, .. }) => Ok(Some(text)),
-        _ => Ok(None),
-    }
-}
-
 /// One Quick task end to end: run (or reuse) it, then announce it. The
 /// announcement fires as this branch settles, so the UI sees 文风描述 land
 /// while 叙事弧线 is still in flight.

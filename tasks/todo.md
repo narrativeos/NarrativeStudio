@@ -30,9 +30,9 @@
 
 先做 A（小，纯前端），B 的并发/触发两拍板后再动。
 
-### A: 对比页并排弧线 / 主题 AI
-- [ ] Task A2: Compare.tsx 三区并排 AI 描述（AiCompareSection 同款口径，skipped 带原因）
-- [ ] Task A3（可选，可砍）: 导出同步（CompareProject 两新字段 + Markdown 两节 + golden）
+### A: 对比页并排弧线 / 主题 AI ✅ 已收口
+- [x] Task A2: Compare.tsx 三区并排 AI 描述（AiCompareSection 同款口径，skipped 带原因）
+- [x] Task A3: 导出同步（CompareProject 增 arc_ai/theme_ai + Markdown 三节 + 新测试；write_ai_section 三次独立调用避开闭包异型）
 
 ### B: Deep 档 8 任务（剩 5：角色弧线 / 冲突 / 情节线 / 建议 / 关注点）
 - [ ] 拍板 2: Deep 并发策略（建议并行，Quick 已是偏差先例）

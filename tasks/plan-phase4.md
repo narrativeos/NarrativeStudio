@@ -15,13 +15,14 @@
 **现状**：对比页 effect 已经在调 `get_ai_analysis` 拿整个 `AiAnalysis` bundle
 （只读缓存），只是取了 `voice_ai` 一个字段——后端无需改动。
 
-- [ ] Task A2: Compare.tsx——bundle 整份入 state；抽出本地 `AiCompareSection`
+- [x] Task A2: Compare.tsx——bundle 整份入 state；抽出本地 `AiCompareSection`
   区块组件；文风/弧线/主题三区并排（同款卡片、同「AI 生成，非测量」标注、
   同页脚口径）；skipped 态显示原因（如「纯文本导入，弧线线读不到」），
   三态与分析页 AiPanel 一致
-- [ ] Task A3（可选，可砍）: 导出同步——`CompareProject` 增 `arc_ai` /
-  `theme_ai` 两个 Option 字段（`cached_ai_bundle` 已有全部三个 verdict，
-  命令层填充）；compare Markdown 增两节；golden 测试更新；知识球不含
+- [x] Task A3: 导出同步——`CompareProject` 增 `arc_ai` / `theme_ai` 两个
+  Option 字段；`compare_report_generate` 每书一次 `cached_ai_bundle` 带出
+  三个 verdict；compare Markdown 增三节（`write_ai_section` 泛化助手）；
+  新增并排测试；知识球不含；顺手删掉失去调用方的 `cached_voice_text`
 
 **Verification:** 手动两书全有 / 一本 skipped / 一本未生成三态；导出（若做）
 Markdown 与页面一致。

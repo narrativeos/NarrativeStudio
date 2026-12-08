@@ -82,10 +82,12 @@ pub struct CompareProject<'a> {
     pub dialogue_curve: Vec<CurvePoint>,
     pub conflict_curve: Vec<CurvePoint>,
     pub overall: f64,
-    /// The generated 文风描述 of this book, for the side-by-side section: a
-    /// description, never a measurement, and cache-read only — a comparison
+    /// The generated descriptions of this book, for the side-by-side sections:
+    /// descriptions, never measurements, and cache-read only — a comparison
     /// never asks a model anything. `None` renders as 未生成.
     pub voice_ai: Option<String>,
+    pub arc_ai: Option<String>,
+    pub theme_ai: Option<String>,
     /// `(key, label, score)` — keys align one project's dimensions to the
     /// first project's axes, the same way the overlaid radar aligns them.
     pub dimensions: Vec<(String, String, f64)>,
@@ -151,7 +153,7 @@ pub fn render_compare_markdown(input: &CompareInput) -> String {
         |p| &p.conflict_curve,
         |v| format!("{:.0}", v),
     );
-    write_voice_ai(&mut out, &input.projects);
+    write_ai_sections(&mut out, &input.projects);
     write_union(
         &mut out,
         "高频词",
@@ -579,16 +581,28 @@ fn write_structure(out: &mut String, projects: &[CompareProject]) {
 /// weighted mean of the segments whose midpoint falls in that decile — the
 /// same placement the page's `normalizeCurve` gives the overlay. A decile no
 /// segment lands in prints “—”: no content there, not a reading of zero.
-/// The 文风描述s side by side, in the order the projects are listed. AI text
-/// is a description, never a measurement: the section is labelled, no score in
-/// this file reads it, and a book that never generated one prints 未生成 rather
-/// than being dropped — the comparison reads caches only and never asks a model.
-fn write_voice_ai(out: &mut String, projects: &[CompareProject]) {
-    out.push_str("## AI 文风描述（AI 生成，非测量）\n\n");
+/// The three AI descriptions side by side, in the order the projects are
+/// listed. AI text is a description, never a measurement: each section is
+/// labelled, no score in this file reads it, and a book that never generated
+/// one prints 未生成 rather than being dropped — the comparison reads caches
+/// only and never asks a model.
+fn write_ai_sections(out: &mut String, projects: &[CompareProject]) {
+    write_ai_section(out, "AI 文风描述", projects, |p| &p.voice_ai);
+    write_ai_section(out, "AI 叙事弧线识别", projects, |p| &p.arc_ai);
+    write_ai_section(out, "AI 主题提取", projects, |p| &p.theme_ai);
+}
+
+fn write_ai_section<'a>(
+    out: &mut String,
+    title: &str,
+    projects: &'a [CompareProject<'a>],
+    pick: impl Fn(&'a CompareProject<'a>) -> &'a Option<String>,
+) {
+    out.push_str(&format!("## {title}（AI 生成，非测量）\n\n"));
     out.push_str("> 以下为 AI 读稿生成的描述，不参与评分与清单。\n\n");
     for p in projects {
         out.push_str(&format!("### {}\n\n", p.name));
-        match &p.voice_ai {
+        match pick(p) {
             Some(text) => out.push_str(&format!("{}\n\n", text.trim())),
             None => out.push_str("未生成\n\n"),
         }
@@ -778,6 +792,8 @@ mod tests {
             top_words: vec![("的".into(), 7916), ("出版".into(), 6207)],
             top_punctuation: vec![("，".into(), 8428)],
             voice_ai: None,
+            arc_ai: None,
+            theme_ai: None,
         }
     }
 
@@ -825,6 +841,32 @@ mod tests {
         assert!(md.contains("| 0–10% | — | — |"), "{md}");
         // No dialogue or conflict curves anywhere: those tables are skipped.
         assert!(!md.contains("## 对话占比曲线"), "{md}");
+    }
+
+    #[test]
+    fn carries_the_three_ai_descriptions_side_by_side() {
+        let mut a = project("书A");
+        a.arc_ai = Some("A 的弧线在第三分册转向。".into());
+        let mut b = project("书B");
+        b.voice_ai = Some("B 的句子更短。".into());
+        let md = render_compare_markdown(&CompareInput {
+            generated_at: at(),
+            projects: vec![a, b],
+            failed: vec![],
+        });
+        assert!(md.contains("## AI 叙事弧线识别（AI 生成，非测量）"));
+        assert!(md.contains("A 的弧线在第三分册转向。"));
+        assert!(md.contains("B 的句子更短。"));
+        // 书B never generated an arc: the section says 未生成 under its own
+        // name instead of dropping it, while 书A's description stands.
+        let arc = md
+            .split("## AI 叙事弧线识别")
+            .nth(1)
+            .unwrap()
+            .split("## AI 主题提取")
+            .next()
+            .unwrap();
+        assert!(!arc.contains("书A\n\n未生成"));
     }
 
     #[test]

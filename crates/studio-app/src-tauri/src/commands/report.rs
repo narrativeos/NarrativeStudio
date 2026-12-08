@@ -12,7 +12,7 @@ use studio_storage::{
 use tauri::State;
 use uuid::Uuid;
 
-use crate::commands::ai::{cached_ai_bundle, cached_voice_text};
+use crate::commands::ai::{cached_ai_bundle, AiTask};
 use crate::commands::analyze::analyze_project_inner;
 use crate::AppState;
 
@@ -26,6 +26,16 @@ pub struct ReportMeta {
     pub created_at: String,
     pub markdown: String,
     pub exported_path: Option<String>,
+}
+
+/// A cached description only when the task actually wrote one: never-run,
+/// skipped and errored all come out as nothing to hand to the file, and the
+/// file prints 未生成 for all three — same as the page.
+fn ok_description(task: Option<AiTask>) -> Option<String> {
+    match task {
+        Some(AiTask::Ok { text, .. }) => Some(text),
+        _ => None,
+    }
 }
 
 /// The cached AI verdicts as report rows. Only tasks with something to say
@@ -320,13 +330,18 @@ pub(crate) async fn compare_report_generate(
     }
     let generated_at = chrono::Utc::now();
     let mut projects: Vec<_> = analyses.iter().map(compare_entry).collect();
-    // The 文风描述s ride along under one lock: cache-read only — a comparison
-    // never puts text on the wire. A book that never generated one stays None
-    // and prints 未生成 in the file, matching what the Compare page shows.
+    // The AI descriptions ride along under one lock: cache-read only — a
+    // comparison never puts text on the wire. One cache read per book: the
+    // bundle carries all three verdicts, and only what actually landed
+    // travels into the file. A book that never generated stays None and
+    // prints 未生成, matching what the Compare page shows.
     {
         let storage = state.storage.lock().map_err(|e| e.to_string())?;
         for (pid, project) in pids.iter().zip(projects.iter_mut()) {
-            project.voice_ai = cached_voice_text(&storage.conn, *pid)?;
+            let bundle = cached_ai_bundle(&storage.conn, *pid)?;
+            project.voice_ai = ok_description(bundle.voice_ai);
+            project.arc_ai = ok_description(bundle.arc_ai);
+            project.theme_ai = ok_description(bundle.theme_ai);
         }
     }
     let markdown = render_compare_markdown(&CompareInput {
@@ -453,8 +468,10 @@ fn compare_entry(a: &crate::commands::analyze::ProjectAnalysis) -> CompareProjec
         top_words: a.t0.top_words.clone(),
         top_punctuation: a.t0.top_punctuation.clone(),
         // Filled by compare_report_generate from the AI cache, never here:
-        // the description lives outside the statistical analysis on purpose.
+        // the descriptions live outside the statistical analysis on purpose.
         voice_ai: None,
+        arc_ai: None,
+        theme_ai: None,
     }
 }
 
