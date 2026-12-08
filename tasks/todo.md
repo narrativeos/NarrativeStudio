@@ -74,3 +74,6 @@ U3 设置页表单 → U4 a11y 基线 → U5 Web 体验补全。总计 ~2.5 天�
 R1 Deep token 实测回填（半天）→ R2 Web 面真浏览器验收 + 保存接线（1 天）→
 R3 MCP server（1 天，rmcp + studio-pipeline）→ R4 导入上云 multipart（1 天）→
 R5 UI 五切片照 plan-ui.md 跑（2.5 天）→ R6 CI 门补全（半天）。总计 ~6 天。
+
+总路线插队修正：**R0 三面收口先行**——命令面挂进桌面进程（共存）、
+发布件一条链、三面联测，~1.5 天，总计改 ~7.5 天（见 plan-roadmap.md）。
