@@ -26,5 +26,19 @@
 ## Checkpoint: Complete
 - [x] 全部验收标准满足，交人评审（lint/typecheck/前后端测试全绿，2026-12 提交）
 
-## Phase 4 候选（不阻塞）
-- Deep 档 8 任务；对比页并排弧线/主题 AI
+## Phase 4（已排上，明细见 plan-phase4.md）
+
+先做 A（小，纯前端），B 的并发/触发两拍板后再动。
+
+### A: 对比页并排弧线 / 主题 AI
+- [ ] Task A2: Compare.tsx 三区并排 AI 描述（AiCompareSection 同款口径，skipped 带原因）
+- [ ] Task A3（可选，可砍）: 导出同步（CompareProject 两新字段 + Markdown 两节 + golden）
+
+### B: Deep 档 8 任务（剩 5：角色弧线 / 冲突 / 情节线 / 建议 / 关注点）
+- [ ] 拍板 2: Deep 并发策略（建议并行，Quick 已是偏差先例）
+- [ ] 拍板 3: 触发方式（建议 run_ai_analysis 加档位参数）
+- [ ] Task B1: 5 个 prompt 构建器 + 快照测试
+- [ ] Task B2: Deep 接线（5 新缓存维度 + 复用 3 个 Quick 维度）
+- [ ] Task B3: UI——Deep 开关 + 5 个 AiPanel
+- [ ] Task B4（候选）: 对比/导出带 Deep 维度
+- [ ] Task B5: 文档同步
