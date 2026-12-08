@@ -635,11 +635,13 @@ mod tests {
     ///
     /// 跑法（默认 ignored，不吃日常 CI 时间）：
     ///   cargo test -p studio-app --lib test_deep_tier_end_to_end -- --ignored --nocapture
-    /// 前提：Ollama 在 11434 端口跑着 qwen2.5:7b，应用本体没开着（否则锁库）。
+    /// 加 `DEEP_E2E_FORCE=1` 环境变量则首轮忽略缓存全部重新出网（换端点/
+    /// 模型后重写八维描述用），后续轮次回到缓存感知只补缺的维度。
+    /// 前提：端点可达（设置页配的那个），应用本体没开着（否则锁库）。
     #[tokio::test]
     #[ignore]
     async fn test_deep_tier_end_to_end() {
-        use studio_storage::{get_setting, run_migrations, set_setting};
+        use studio_storage::{get_setting, run_migrations};
 
         let home = std::env::var("HOME").expect("HOME");
         let db = std::path::Path::new(&home).join(
@@ -649,11 +651,7 @@ mod tests {
         let conn = duckdb::Connection::open(&db).expect("open app database");
         run_migrations(&conn).expect("migrations");
 
-        // 真配置写进真 settings 表（key 就是设置页存的那份）。
-        set_setting(&conn, crate::llm::KEY_ENDPOINT, "http://localhost:11434/v1/chat/completions")
-            .expect("set endpoint");
-        set_setting(&conn, crate::llm::KEY_MODEL, "qwen2.5:7b").expect("set model");
-        set_setting(&conn, crate::llm::KEY_API_KEY, "ollama").expect("set key");
+        // 端点配置不写死在测试里：读的就是设置页存的那份（用户可能换过）。
         let config = crate::llm::require_config(&conn).expect("config");
 
         // 选真实项目里最新的合稿那本。
@@ -678,14 +676,21 @@ mod tests {
         // 并行未必都挤得进 60s 超时——每轮只补轮缺口，已落地的不再计费，
         // 这正是设置页「重试」按钮的语义，多跑到八维全落地为止。
         let config = Arc::new(config);
+        // 首轮 force 与否由 DEEP_E2E_FORCE 决定；之后各轮都缓存感知。
+        let force_first = std::env::var("DEEP_E2E_FORCE").is_ok();
         let mut results: Vec<(&'static str, &'static str, AiTask)> = Vec::new();
         for attempt in 1..=8 {
             let mut set = tokio::task::JoinSet::new();
             for spec in &specs {
                 let config = Arc::clone(&config);
-                let cached = cached_task(&conn, pid, spec.dimension, &input_hash)
-                    .expect("cache read")
-                    .filter(|t| !matches!(t, AiTask::Error { .. }));
+                let force = force_first && attempt == 1;
+                let cached = if force {
+                    None
+                } else {
+                    cached_task(&conn, pid, spec.dimension, &input_hash)
+                        .expect("cache read")
+                        .filter(|t| !matches!(t, AiTask::Error { .. }))
+                };
                 let spec = TaskSpec {
                     dimension: spec.dimension,
                     name: spec.name,
@@ -750,7 +755,7 @@ mod tests {
             ]
             .iter()
             .sum::<usize>();
-            println!("第 {attempt} 轮：{}/8 维已落地", landed);
+            println!("第 {attempt} 轮{}：{}/8 维已落地", if force_first && attempt == 1 { "（force 重写）" } else { "" }, landed);
             if landed == 8 {
                 break;
             }
