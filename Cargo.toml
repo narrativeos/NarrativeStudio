@@ -6,6 +6,7 @@ members = [
     "crates/studio-analysis",
     "crates/studio-storage",
     "crates/studio-report",
+    "crates/studio-llm",
     "crates/studio-serve",
     "crates/studio-app/src-tauri",
 ]
@@ -23,6 +24,7 @@ studio-import = { path = "crates/studio-import" }
 studio-analysis = { path = "crates/studio-analysis" }
 studio-storage = { path = "crates/studio-storage" }
 studio-report = { path = "crates/studio-report" }
+studio-llm = { path = "crates/studio-llm" }
 
 # External dependencies
 serde = { version = "1", features = ["derive"] }
@@ -39,6 +41,12 @@ lunar-lite = "1.3"
 # Already in the dependency graph via Tauri; used directly to decode GB18030 /
 # GBK / GB2312 text files on import (see studio-import::encoding).
 encoding_rs = "0.8"
+# Storage engine (studio-storage) and LLM client transport (studio-llm); the
+# features unify across the workspace so the bundled engine is compiled once.
+duckdb = { version = "1", features = ["chrono", "bundled"] }
+# The optional LLM endpoint client (studio-llm). rustls keeps the TLS stack in
+# pure Rust — no system OpenSSL in the bundle.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 # PDF typesetting for the report export (studio-report::pdf). typst-assets
 # carries the embedded Latin fonts; CJK glyphs fall back to the system fonts
 # found by fontdb (PingFang / Microsoft YaHei / Noto CJK).

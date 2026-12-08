@@ -23,12 +23,14 @@ studio-storage = { path = "../../studio-storage" }
 studio-import = { path = "../../studio-import" }
 studio-analysis = { path = "../../studio-analysis" }
 studio-report = { path = "../../studio-report" }
-duckdb = { version = "1", features = ["chrono", "bundled"] }
+duckdb = { workspace = true }
 chrono = { workspace = true }
 uuid = { version = "1", features = ["v4"] }
-# The optional LLM endpoint for the T2 Quick tier (src/llm.rs). rustls keeps
-# the TLS stack in pure Rust — no system OpenSSL in the bundle.
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# The optional LLM endpoint for the T2 Quick tier: the client lives in
+# studio-llm (shared with the API server face); src-tauri re-exports it as
+# `crate::llm` so command call sites keep their shape.
+studio-llm = { path = "../../studio-llm" }
+reqwest = { workspace = true }
 # tokio::join! for the three concurrent Quick-tier calls in commands/ai.rs;
 # Tauri already runs commands on this runtime.
 tokio = { workspace = true }

@@ -6,7 +6,11 @@ use studio_storage::run_migrations;
 use tauri::Manager;
 
 mod commands;
-pub mod llm;
+
+/// The LLM client lives in studio-llm (the API-server face shares it); the
+/// desktop face re-exports it under its old path so command call sites
+/// (`crate::llm::…`) keep working unchanged.
+pub use studio_llm as llm;
 
 /// Application state holding the storage layer.
 pub struct AppState {

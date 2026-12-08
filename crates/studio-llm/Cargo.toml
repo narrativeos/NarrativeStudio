@@ -1,0 +1,15 @@
+[package]
+name = "studio-llm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "OpenAI 兼容的 LLM 客户端：八维 AI 描述唯一出网口。端点/模型/密钥存 settings 表，错误只引响应体摘录、永不带 key。"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+duckdb = { workspace = true }
+studio-storage = { path = "../studio-storage" }
+# rustls：纯 Rust TLS 栈，桌面端打包不背系统 OpenSSL（与 studio-app 同口径）。
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
