@@ -7,6 +7,11 @@ export default defineConfig({
   server: {
     port: 1422,
     strictPort: true,
+    // 开发时的 Web 面：/api 转到 studio-sidecar 的命令面（4808）。
+    // 不起 sidecar 也不碍事：探测失败，解释页照旧。
+    proxy: {
+      "/api": { target: "http://127.0.0.1:4808", changeOrigin: true },
+    },
   },
   test: {
     // The colour-token test asserts on the stylesheet Tailwind actually ships,

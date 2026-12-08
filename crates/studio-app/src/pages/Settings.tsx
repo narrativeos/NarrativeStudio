@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../lib/api";
 import { Panel, SectionTitle } from "../components/Cards";
 import type { LlmConfigView } from "../types";
 

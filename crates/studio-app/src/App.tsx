@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./lib/api";
 import Sidebar from "./components/Sidebar";
 import Home from "./pages/Home";
 import Analysis from "./pages/Analysis";
@@ -23,6 +23,10 @@ function App() {
   // Read once per render rather than kept in state: the bridge is decided by
   // which window this is and cannot change while the window is open.
   const bridge = readBridge();
+  // 浏览器里没有 Tauri 桥，但可能有 HTTP 桥：同一个前端对着
+  // studio-serve 的 /api 命令面跑（开发时经 vite 代理，部署时同源）。
+  // 探测一次，探测到了就走 api.ts 的第二条桥，不再摆那页解释。
+  const [httpBridge, setHttpBridge] = useState(false);
 
   // The pick lives in React; the OS preference lives in a media query that can
   // change while the window is open, so both are re-applied together.
@@ -68,7 +72,7 @@ function App() {
   useEffect(() => {
     // Nothing here can succeed without the bridge, and trying produces a banner
     // per command that looks like damaged data. See `lib/bridge.ts`.
-    if (bridge === "none") return;
+    if (bridge === "none" && !httpBridge) return;
     // `loadProjects` sets state only after its awaited `invoke` resolves, so
     // nothing cascades a render from inside the effect itself; the rule cannot
     // see past the async boundary.
@@ -76,7 +80,24 @@ function App() {
     loadProjects();
     // `bridge` cannot change while the window is open, so this still runs once;
     // naming it keeps the effect honest rather than widening an existing warning.
-  }, [bridge, loadProjects]);
+  }, [bridge, httpBridge, loadProjects]);
+
+  // 只探一次：探测本身是一次无害的 GET，成了就把门打开，败了维持
+  // 解释页。放在状态里而不是模块级：StrictMode 重跑也不多探。
+  useEffect(() => {
+    if (bridge !== "none") return;
+    let cancelled = false;
+    fetch("/api/projects")
+      .then((res) => {
+        if (!cancelled && res.ok) setHttpBridge(true);
+      })
+      .catch(() => {
+        /* 连不上就是连不上：解释页继续摆着 */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [bridge]);
 
   async function deleteProject(id: string) {
     try {
@@ -123,7 +144,7 @@ function App() {
     });
   }, []);
 
-  if (bridge === "none") {
+  if (bridge === "none" && !httpBridge) {
     // Its own page rather than a banner, because a banner leaves an empty project
     // list underneath that reads as the library being empty. Nothing in this
     // window can be made to work, and the reason is which window it is.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "../lib/api";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Panel, SectionTitle, StatCard, SECTION_ANCHOR } from "../components/Cards";
@@ -194,12 +194,18 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
     setAiRunning(true);
     setAiError(null);
     setAiLive({});
-    const unlisten = await listen<AiProgressEvent>("ai-progress", (event) => {
-      const p = event.payload;
-      if (p.type === "task") {
-        setAiLive((prev) => ({ ...prev, [p.dimension]: p.status }));
-      }
-    });
+    // 事件桥只在 Tauri 里有；Web 面没有逐任务进度流，进度条静默——
+    // 结果仍然到，只是路上没有播报。
+    let unlisten: (() => void) | undefined;
+    if (isTauri()) {
+      const off = await listen<AiProgressEvent>("ai-progress", (event) => {
+        const p = event.payload;
+        if (p.type === "task") {
+          setAiLive((prev) => ({ ...prev, [p.dimension]: p.status }));
+        }
+      });
+      unlisten = off;
+    }
     try {
       const result = await invoke<AiAnalysis>("run_ai_analysis", { projectId, force, tier });
       setAi(result);
@@ -207,7 +213,7 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
       setAiError(String(e));
     } finally {
       setAiRunning(false);
-      unlisten();
+      unlisten?.();
     }
   }
 

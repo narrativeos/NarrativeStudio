@@ -66,7 +66,7 @@ fn parse_pid(raw: &str) -> Result<Uuid, ApiError> {
 /// The API surface, mounted onto the sidecar router by main.
 pub fn routes() -> Router<Arc<ApiState>> {
     Router::new()
-        .route("/api/projects", get(list_projects))
+        .route("/api/projects", get(list_projects).delete(delete_project))
         .route("/api/projects/{id}/analysis", get(project_analysis))
         .route("/api/projects/{id}/ai", get(project_ai))
         .route("/api/projects/{id}/ai/run", post(run_ai))
@@ -88,6 +88,17 @@ async fn list_projects(State(state): State<Arc<ApiState>>) -> ApiResult<Value> {
         "created_at": p.created_at.to_rfc3339(),
         "updated_at": p.updated_at.to_rfc3339(),
     })).collect::<Vec<_>>())))
+}
+
+/// 与桌面端 `delete_project` 同一句话：删的是项目行，文档行跟着外键走。
+/// 桌面端删前弹确认框；Web 面的确认在按钮上，不在这里。
+async fn delete_project(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+) -> ApiResult<Value> {
+    let pid = parse_pid(&id)?;
+    with(&state, |conn| studio_storage::delete(conn, pid).map_err(|e| e.to_string()))?;
+    Ok(Json(json!({ "deleted": id })))
 }
 
 // ---------- analysis ----------
@@ -230,6 +241,7 @@ async fn project_report(
         "title": title,
         "created_at": created_at,
         "markdown": markdown,
+        "exported_path": null,
     })))
 }
 

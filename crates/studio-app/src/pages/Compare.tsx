@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../lib/api";
 import { save } from "@tauri-apps/plugin-dialog";
 import { entityTotal, formatFixed, formatInt, formatPercent, wordsMeasured } from "../lib/format";
 import { unionCounts, radarSeries, seriesColor, normalizeCurve, type UnionRow } from "../lib/compare";

@@ -27,6 +27,8 @@ studio-report = { workspace = true }
 chrono = { workspace = true }
 uuid = { workspace = true }
 duckdb = { workspace = true }
+# Web 面静态托管：dist 目录直接兜底服务，/api 路由先行。
+tower-http = { version = "0.6", features = ["fs"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

@@ -21,8 +21,11 @@ const invokeMock = vi.fn(async (cmd: string, args?: unknown) => {
   ];
 });
 
-vi.mock("@tauri-apps/api/core", () => ({
+// 桥本身（lib/api.ts）不再是替身对象：替的是它后面的两条运输——
+// 桌面端 mock 住 tauri invoke，Web 面的 fetch 由用例自己 stub。
+vi.mock("../lib/api", () => ({
   invoke: (cmd: string, args?: unknown) => invokeMock(cmd, args),
+  isTauri: () => true,
 }));
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({

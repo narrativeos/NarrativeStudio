@@ -96,6 +96,19 @@ async fn main() {
             app
         }
     };
+    // Web 面：React 前端构建产物直接兜底托管——/api 路由先行，其余
+    // 路径落 index.html。目录不存在（没 build 过）就不挂，测量面照旧。
+    let app = {
+        let web_dir = std::env::var("STUDIO_WEB_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::path::PathBuf::from("crates/studio-app/dist"));
+        if web_dir.join("index.html").exists() {
+            eprintln!("Web 面静态目录：{}", web_dir.display());
+            app.fallback_service(tower_http::services::ServeDir::new(web_dir))
+        } else {
+            app
+        }
+    };
     let app = app
         // Documents, not requests per byte: give the text field room.
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024));
