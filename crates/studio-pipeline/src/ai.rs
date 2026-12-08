@@ -82,6 +82,10 @@ pub enum AiTask {
         model: String,
         prompt_version: String,
         generated_at: String,
+        /// 用量是测量的副产品：进缓存只为把 §6.5.4 的预估钉成实测，
+        /// 不进任何面板。旧缓存行没这个字段——serde(default) 读作 None。
+        #[serde(default)]
+        usage: Option<studio_llm::Usage>,
     },
     Skipped {
         reason: String,
@@ -466,11 +470,12 @@ pub async fn run_one_task(
         };
     };
     match chat_completion(config, &prompt).await {
-        Ok(text) => AiTask::Ok {
-            text,
+        Ok(outcome) => AiTask::Ok {
+            text: outcome.text,
             model: config.model.clone(),
             prompt_version: version.to_string(),
             generated_at: Utc::now().to_rfc3339(),
+            usage: outcome.usage,
         },
         Err(message) => AiTask::Error { message },
     }
@@ -530,6 +535,7 @@ mod tests {
             model: "m".to_string(),
             prompt_version: AI_PROMPT_VERSION.to_string(),
             generated_at: "2026-01-01T00:00:00Z".to_string(),
+            usage: None,
         }
     }
 

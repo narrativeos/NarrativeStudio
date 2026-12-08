@@ -79,3 +79,5 @@ R5 UI 五切片照 plan-ui.md 跑（2.5 天）→ R6 CI 门补全（半天）。
 发布件一条链、三面联测，~1.5 天，总计改 ~7.5 天（见 plan-roadmap.md）。
 
 R0 三面收口 ✅（bbb652b 共存挂载 + 实机验收 + release.sh 发布链 + 联测清单进 OPERATIONS）
+
+R1 Deep token 实测 ✅（usage 进缓存 + 9.2K/29K 回填 §6.5.4，预估改实测）

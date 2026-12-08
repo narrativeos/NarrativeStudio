@@ -44,6 +44,7 @@ pub fn ai_report_tasks(bundle: &AiAnalysis) -> Vec<AiTaskReport> {
                 model,
                 prompt_version,
                 generated_at,
+                ..
             } => AiTaskReport {
                 name: name.to_string(),
                 text: Some(text.clone()),

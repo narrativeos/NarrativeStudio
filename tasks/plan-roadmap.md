@@ -18,10 +18,10 @@
 ## 切片（依赖序）
 
 ### R1: Deep token 实测回填（半天，独立先行）
-- [ ] `studio-llm` 的 `chat_completion` 把响应里的 `usage`（prompt/completion
+- [x] `studio-llm` 的 `chat_completion` 把响应里的 `usage`（prompt/completion
   tokens）带出来——现在读了响应体却扔掉了用量
-- [ ] 真端点跑一次 Quick 3 任务 + Deep 8 任务（72 万字合稿），记实测值
-- [ ] 回填 `docs/product-design.md` §6.5.4 的预估列：预估改实测，
+- [x] 真端点跑一次 Quick 3 任务 + Deep 8 任务（72 万字合稿），记实测值
+- [x] 回填 `docs/product-design.md` §6.5.4 的预估列：预估改实测，
   标注测量日与模型；预估与实测偏差大就改文案不是改数字掩盖
 
 **验收**：§6.5.4 表格里没有「~」开头的 token 数。

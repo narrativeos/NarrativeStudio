@@ -114,6 +114,27 @@ pub fn request_body(model: &str, prompt: &str) -> Value {
     })
 }
 
+/// 一次 completion 的用量：OpenAI 形状响应里的 `usage` 字段。端点不给
+/// 就是 None——用量是测量的副产品，不是裁决的一部分，缺了不报错。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Usage {
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+}
+
+fn parse_usage(body: &Value) -> Option<Usage> {
+    Some(Usage {
+        prompt_tokens: body["usage"]["prompt_tokens"].as_u64()?,
+        completion_tokens: body["usage"]["completion_tokens"].as_u64()?,
+    })
+}
+
+/// 一次出网的完整结果：文本 + 用量（能拿到的话）。
+pub struct Completion {
+    pub text: String,
+    pub usage: Option<Usage>,
+}
+
 /// Pull the completion text out of an OpenAI-shaped response. Every failure
 /// quotes only status-shaped facts and a truncated body — never the request.
 pub fn parse_completion(status: u16, body: &Value) -> Result<String, String> {
@@ -139,7 +160,7 @@ pub fn parse_completion(status: u16, body: &Value) -> Result<String, String> {
 
 /// One chat completion round-trip. Async because the Tauri runtime runs
 /// commands on tokio; blocking here would hold a worker for a whole minute.
-pub async fn chat_completion(config: &LlmConfig, prompt: &str) -> Result<String, String> {
+pub async fn chat_completion(config: &LlmConfig, prompt: &str) -> Result<Completion, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(CALL_TIMEOUT_SECS))
         .build()
@@ -164,12 +185,28 @@ pub async fn chat_completion(config: &LlmConfig, prompt: &str) -> Result<String,
         Ok(body) => body,
         Err(_) => json!("（响应不是 JSON）"),
     };
-    parse_completion(status, &body)
+    Ok(Completion {
+        text: parse_completion(status, &body)?,
+        usage: parse_usage(&body),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn usage_rides_along_when_the_endpoint_offers_it() {
+        let body = json!({
+            "choices": [{"message": {"content": "x"}}],
+            "usage": {"prompt_tokens": 1234, "completion_tokens": 56}
+        });
+        let usage = parse_usage(&body).expect("usage");
+        assert_eq!(usage.prompt_tokens, 1234);
+        assert_eq!(usage.completion_tokens, 56);
+        // 缺了就是 None：用量是测量的副产品，不是裁决的一部分。
+        assert!(parse_usage(&json!({"choices": []})).is_none());
+    }
 
     #[test]
     fn request_body_asks_for_one_low_temperature_turn() {

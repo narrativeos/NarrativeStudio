@@ -117,6 +117,7 @@ mod tests {
             model: "m".to_string(),
             prompt_version: studio_analysis::AI_PROMPT_VERSION.to_string(),
             generated_at: "2026-01-01T00:00:00Z".to_string(),
+            usage: None,
         }
     }
 
@@ -244,12 +245,16 @@ mod tests {
                     model,
                     prompt_version,
                     generated_at,
+                    usage,
                 } => (
                     "ok",
                     format!(
-                        "{} 字 · {model} · {prompt_version} · {generated_at}（{} 字）",
+                        "{} 字 · {model} · {prompt_version} · {generated_at} · 用量 {}",
                         text.chars().count(),
-                        text.chars().count(),
+                        usage.map_or_else(
+                            || "端点未报".to_string(),
+                            |u| format!("{}+{} tokens", u.prompt_tokens, u.completion_tokens),
+                        ),
                     ),
                 ),
                 AiTask::Skipped { reason } => ("skipped", reason.clone()),
@@ -259,5 +264,27 @@ mod tests {
             assert!(!matches!(task, AiTask::Error { .. }), "{dimension} 未落地");
         }
         println!("\n八任务全部验收：真端点出网、真库落盘、读回一致。");
+
+        // R1 的测量产物：分档 token 合计——Quick 三任务与 Deep 八任务
+        // 各是多少，回填 §6.5.4 的预估列用。
+        let QUICK = [
+            studio_pipeline::D_VOICE_AI,
+            studio_pipeline::D_ARC_AI,
+            studio_pipeline::D_THEME_AI,
+        ];
+        let mut quick = (0u64, 0u64);
+        let mut deep = (0u64, 0u64);
+        for (dimension, task) in &all {
+            if let AiTask::Ok { usage: Some(u), .. } = task {
+                let acc = if QUICK.contains(dimension) { &mut quick } else { &mut deep };
+                acc.0 += u.prompt_tokens;
+                acc.1 += u.completion_tokens;
+            }
+        }
+        println!(
+            "用量合计：Quick 三任务 {}+{} tokens · Deep 另五任务 {}+{} tokens · Deep 全八 {}+{} tokens",
+            quick.0, quick.1, deep.0, deep.1,
+            quick.0 + deep.0, quick.1 + deep.1
+        );
     }
 }
