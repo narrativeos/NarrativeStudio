@@ -108,7 +108,11 @@ async fn the_command_face_answers_over_http() {
         .await
         .expect("body");
     let ai: Value = serde_json::from_slice(&bytes).expect("json");
-    let voice = &ai["voice_ai"];
+    let voice_status = ai["voice_ai"]["status"].as_str().expect("status");
+    assert!(
+        ["skipped", "ok", "error"].contains(&voice_status),
+        "文风任务的裁决应在三态之内：{voice_status}"
+    );
 
     // 报告：渲染 + 落库，标题带项目名，Markdown 带「AI 生成，非测量」。
     let (status, body) = get_json(&state, &format!("/api/projects/{pid}/report")).await;
