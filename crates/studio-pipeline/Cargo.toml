@@ -11,6 +11,7 @@ studio-core = { path = "../studio-core" }
 studio-analysis = { path = "../studio-analysis" }
 studio-storage = { path = "../studio-storage" }
 studio-llm = { path = "../studio-llm" }
+studio-report = { path = "../studio-report" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 duckdb = { workspace = true }

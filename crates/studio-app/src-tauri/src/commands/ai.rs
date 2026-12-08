@@ -20,8 +20,8 @@ use crate::AppState;
 
 // The types ride along from the pipeline so existing call sites
 // (`crate::commands::ai::{AiTask, cached_ai_bundle}`) keep their paths.
-pub(crate) use studio_pipeline::AiAnalysis;
-pub(crate) use studio_pipeline::AiTask;
+use studio_pipeline::AiAnalysis;
+
 pub(crate) use studio_pipeline::cached_ai_bundle;
 
 /// Progress events for the tasks, in the shape `import-progress` uses.
@@ -108,6 +108,7 @@ pub(crate) fn get_ai_analysis(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use studio_pipeline::AiTask;
     use studio_pipeline::{ALL_DIMENSIONS, D_CHAR_AI, D_CONCERNS_AI, D_THEME_AI};
 
     fn ok_task() -> AiTask {

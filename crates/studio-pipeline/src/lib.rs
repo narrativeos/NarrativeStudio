@@ -17,6 +17,7 @@
 
 pub mod ai;
 pub mod analysis;
+pub mod report;
 
 pub use ai::{
     bundle_from, cached_ai_bundle, cached_task, deep_specs, execute_ai_tasks, get_ai_analysis,

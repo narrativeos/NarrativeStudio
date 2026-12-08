@@ -5128,6 +5128,7 @@ dependencies = [
  "studio-analysis",
  "studio-core",
  "studio-llm",
+ "studio-report",
  "studio-storage",
  "tokio",
  "uuid",
