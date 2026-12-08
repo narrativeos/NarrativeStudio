@@ -1,5 +1,6 @@
 import { Panel, SectionTitle, StatCard, SECTION_ANCHOR } from "../Cards";
 import LineChart from "../charts/LineChart";
+import AiPanel from "./AiPanel";
 import {
   formatFixed,
   formatInt,
@@ -8,10 +9,18 @@ import {
   voiceIssueLabel,
   voiceStanceLabel,
 } from "../../lib/format";
-import type { VoiceStats } from "../../types";
+import type { AiTask, VoiceStats } from "../../types";
 
 interface VoiceSectionProps {
   voice: VoiceStats;
+  /** The cached 文风描述 task; null means never generated. */
+  ai?: AiTask | null;
+  /** A Quick run is in flight. */
+  aiRunning?: boolean;
+  /** This task's provisional status mid-run. */
+  aiInFlight?: string;
+  aiError?: string | null;
+  onRunAi?: (force?: boolean) => void;
 }
 
 /**
@@ -24,7 +33,14 @@ interface VoiceSectionProps {
  * side by side; the rhythm curve is cut by the same segments the pacing, conflict,
  * theme, setting and dialogue curves use.
  */
-function VoiceSection({ voice }: VoiceSectionProps) {
+function VoiceSection({
+  voice,
+  ai,
+  aiRunning,
+  aiInFlight,
+  aiError,
+  onRunAi,
+}: VoiceSectionProps) {
   // LineChart expects 0-1 values, so the curve is drawn relative to the longest
   // average in this document; the panel says so rather than hiding the scale.
   const longest = Math.max(...voice.points.map((p) => p.avg_sentence_chars), 1);
@@ -181,6 +197,22 @@ function VoiceSection({ voice }: VoiceSectionProps) {
           </p>
         </Panel>
       </div>
+
+      {/* The AI 文风描述 lives under the numbers it describes, and changes
+          none of them: no score above reads this panel, and the checklist
+          never does either. */}
+      {onRunAi && (
+        <div className="mt-4">
+          <AiPanel
+            title="文风描述（AI）"
+            task={ai ?? null}
+            running={aiRunning ?? false}
+            inFlight={aiInFlight}
+            error={aiError}
+            onRun={onRunAi}
+          />
+        </div>
+      )}
     </section>
   );
 }

@@ -1048,3 +1048,43 @@ export interface ProjectAnalysisOutcome {
   analysis: ProjectAnalysis | null;
   error: string | null;
 }
+
+/**
+ * One Quick-tier LLM task, tagged the way the backend caches it.
+ *
+ * The Quick tier never rides inside `ProjectAnalysis`: it lives in three own
+ * cache dimensions read through `get_ai_analysis` and refreshed through
+ * `run_ai_analysis`. An `error` task is never cached — the next run retries
+ * it — so only `ok` and `skipped` can come back from a pure cache read.
+ * `ok.text` is a description, never a measurement: no score, no checklist.
+ */
+export type AiTask =
+  | {
+      status: "ok";
+      text: string;
+      model: string;
+      prompt_version: string;
+      generated_at: string;
+    }
+  | { status: "skipped"; reason: string }
+  | { status: "error"; message: string };
+
+/** The three Quick tasks for one project; `null` means never generated. */
+export interface AiAnalysis {
+  voice_ai: AiTask | null;
+  arc_ai: AiTask | null;
+  theme_ai: AiTask | null;
+}
+
+/** One `ai-progress` event while a Quick run is in flight. */
+export type AiProgressEvent =
+  | { type: "task"; task: string; dimension: string; status: string }
+  | { type: "done" };
+
+/** What the settings page may know about the LLM configuration — by
+ *  construction there is no key field; only whether one is stored. */
+export interface LlmConfigView {
+  endpoint: string;
+  model: string;
+  has_api_key: boolean;
+}

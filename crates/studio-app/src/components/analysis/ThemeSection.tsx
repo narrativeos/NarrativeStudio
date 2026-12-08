@@ -1,6 +1,7 @@
 import { Panel, SectionTitle, StatCard, SECTION_ANCHOR } from "../Cards";
 import LineChart from "../charts/LineChart";
 import BarList from "../charts/BarList";
+import AiPanel from "./AiPanel";
 import {
   formatInt,
   formatOptionalScore,
@@ -10,12 +11,24 @@ import {
   themeReachStyle,
   themeSourceLabel,
 } from "../../lib/format";
-import type { ThemeStats } from "../../types";
+import type { AiTask, ThemeStats } from "../../types";
 
 interface ThemeSectionProps {
   theme: ThemeStats;
   /** Segment names on the shared X axis, so the curve reads like the others. */
   segmentLabels: string[];
+  /** The cached 主题提取 task; null means never generated. */
+  ai?: AiTask | null;
+  /** A Quick run is in flight. */
+  aiRunning?: boolean;
+  /** This task's provisional status mid-run. */
+  aiInFlight?: string;
+  aiError?: string | null;
+  onRunAi?: (force?: boolean) => void;
+  /** Chapter names the 主题描述 may cite. */
+  citations?: string[];
+  /** Where to land when a cited chapter appears nowhere on the page. */
+  fallbackAnchor?: string;
 }
 
 /**
@@ -28,7 +41,17 @@ interface ThemeSectionProps {
  * vocabulary it read and never claims a motif: it shows repetition and lets the
  * writer decide whether it was on purpose.
  */
-function ThemeSection({ theme, segmentLabels }: ThemeSectionProps) {
+function ThemeSection({
+  theme,
+  segmentLabels,
+  ai,
+  aiRunning,
+  aiInFlight,
+  aiError,
+  onRunAi,
+  citations,
+  fallbackAnchor,
+}: ThemeSectionProps) {
   const score = theme.theme_score;
   const leader = theme.themes[0];
   // LineChart expects 0..1; scale by the busiest segment of the shown theme so a
@@ -176,7 +199,22 @@ function ThemeSection({ theme, segmentLabels }: ThemeSectionProps) {
         </Panel>
       </div>
 
-
+      {/* 主题提取（AI） lives under the wordlist it reads and changes none of
+          it: no score above reads this panel, and the checklist never does. */}
+      {onRunAi && (
+        <div className="mt-4">
+          <AiPanel
+            title="主题提取（AI）"
+            task={ai ?? null}
+            running={aiRunning ?? false}
+            inFlight={aiInFlight}
+            error={aiError}
+            onRun={onRunAi}
+            citations={citations}
+            fallbackAnchor={fallbackAnchor}
+          />
+        </div>
+      )}
     </section>
   );
 }

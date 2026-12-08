@@ -1,4 +1,5 @@
 import { Panel, SectionTitle, StatCard, SECTION_ANCHOR } from "../Cards";
+import AiPanel from "./AiPanel";
 import {
   formatFixed,
   formatInt,
@@ -15,10 +16,22 @@ import {
   structureStatusLabel,
   structureStatusStyle,
 } from "../../lib/format";
-import type { StructureStats } from "../../types";
+import type { AiTask, StructureStats } from "../../types";
 
 interface StructureSectionProps {
   structure: StructureStats;
+  /** The cached 叙事弧线 task; null means never generated. */
+  ai?: AiTask | null;
+  /** A Quick run is in flight. */
+  aiRunning?: boolean;
+  /** This task's provisional status mid-run. */
+  aiInFlight?: string;
+  aiError?: string | null;
+  onRunAi?: (force?: boolean) => void;
+  /** Chapter names the 弧线描述 may cite. */
+  citations?: string[];
+  /** Where to land when a cited chapter appears nowhere on the page. */
+  fallbackAnchor?: string;
 }
 
 /** Ticks for the landmark strip: the two tension extremes share a hue because they are
@@ -43,7 +56,16 @@ const LANDMARK_TICK_COLORS: Record<string, string> = {
  * signals did not show keeps its row marked 未见 — the absence is a limit on the reading,
  * not a claim that the story lacks the beat, and the note at the bottom says so.
  */
-function StructureSection({ structure }: StructureSectionProps) {
+function StructureSection({
+  structure,
+  ai,
+  aiRunning,
+  aiInFlight,
+  aiError,
+  onRunAi,
+  citations,
+  fallbackAnchor,
+}: StructureSectionProps) {
   return (
     <section id="story-structure" className={SECTION_ANCHOR}>
       <SectionTitle>故事结构</SectionTitle>
@@ -302,6 +324,23 @@ function StructureSection({ structure }: StructureSectionProps) {
             「未见」只说明线程变化与张力曲线没有显示这一环，不等于故事缺少它；节拍区间（如 25%/50%/25%）是写作手册里的约定，不是测量。
           </p>
         </>
+      )}
+
+      {/* 叙事弧线（AI） lives under the structure it reads and changes none of
+          it: no landmark above reads this panel, and the checklist never does. */}
+      {onRunAi && (
+        <div className="mt-4">
+          <AiPanel
+            title="叙事弧线（AI）"
+            task={ai ?? null}
+            running={aiRunning ?? false}
+            inFlight={aiInFlight}
+            error={aiError}
+            onRun={onRunAi}
+            citations={citations}
+            fallbackAnchor={fallbackAnchor}
+          />
+        </div>
       )}
     </section>
   );

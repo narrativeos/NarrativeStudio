@@ -56,3 +56,12 @@ export function ScalesIcon(props: { className?: string }) {
     />
   );
 }
+
+export function SettingsIcon(props: { className?: string }) {
+  return (
+    <Icon
+      path="M2.5 5h11M2.5 11h11M6 3v4M10 9v4"
+      {...props}
+    />
+  );
+}

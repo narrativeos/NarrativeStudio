@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { ThemeChoice } from "../lib/theme";
 import type { Project } from "../types";
-import { ScalesIcon, TrashIcon } from "./Icon";
+import { ScalesIcon, SettingsIcon, TrashIcon } from "./Icon";
 
-type View = "home" | "project" | "compare";
+type View = "home" | "project" | "compare" | "settings";
 
 interface SidebarProps {
   projects: Project[];
@@ -17,6 +17,8 @@ interface SidebarProps {
   onDeleteProject: (id: string) => void;
   themeChoice: ThemeChoice;
   onThemeChoice: (choice: ThemeChoice) => void;
+  onOpenSettings: () => void;
+  onExitSettings: () => void;
 }
 
 const THEME_CHOICES: { value: ThemeChoice; label: string }[] = [
@@ -37,8 +39,11 @@ function Sidebar({
   onDeleteProject,
   themeChoice,
   onThemeChoice,
+  onOpenSettings,
+  onExitSettings,
 }: SidebarProps) {
   const isCompare = view === "compare";
+  const isSettings = view === "settings";
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
   // Escape cancels. A confirmation that only offers a button you have to find
@@ -78,7 +83,7 @@ function Sidebar({
                 onClick={() =>
                   isCompare ? onToggleCompare(p.project_id) : onSelectProject(p.project_id)
                 }
-                aria-current={!isCompare && active ? "page" : undefined}
+                aria-current={!isCompare && !isSettings && active ? "page" : undefined}
                 className={`w-full text-left px-3 py-2 rounded-md transition-colors flex items-center gap-2 ${
                   !isCompare ? "pr-8" : ""
                 } ${
@@ -176,6 +181,18 @@ function Sidebar({
         >
           <ScalesIcon className="mr-2 inline h-4 w-4" />
           {isCompare ? "退出对比" : "对比项目"}
+        </button>
+        <button
+          onClick={isSettings ? onExitSettings : onOpenSettings}
+          aria-current={isSettings ? "page" : undefined}
+          className={`w-full text-left px-3 py-2 rounded-md transition-colors ${
+            isSettings
+              ? "bg-accent-soft text-accent"
+              : "text-text-muted hover:text-text hover:bg-fill/50"
+          }`}
+        >
+          <SettingsIcon className="mr-2 inline h-4 w-4" />
+          {isSettings ? "退出设置" : "设置"}
         </button>
       </div>
 

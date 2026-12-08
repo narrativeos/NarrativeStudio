@@ -4,11 +4,12 @@ import Sidebar from "./components/Sidebar";
 import Home from "./pages/Home";
 import Analysis from "./pages/Analysis";
 import Compare from "./pages/Compare";
+import Settings from "./pages/Settings";
 import { readBridge } from "./lib/bridge";
 import { applyTheme, readChoice, writeChoice, type ThemeChoice } from "./lib/theme";
 import type { Project } from "./types";
 
-type View = "home" | "project" | "compare";
+type View = "home" | "project" | "compare" | "settings";
 
 function App() {
   const [view, setView] = useState<View>("home");
@@ -38,15 +39,6 @@ function App() {
     setThemeChoice(choice);
   }, []);
 
-  useEffect(() => {
-    // Nothing here can succeed without the bridge, and trying produces a banner
-    // per command that looks like damaged data. See `lib/bridge.ts`.
-    if (bridge === "none") return;
-    loadProjects();
-    // `bridge` cannot change while the window is open, so this still runs once;
-    // naming it keeps the effect honest rather than widening an existing warning.
-  }, [bridge]);
-
   /**
    * Say something went wrong, without stopping anyone.
    *
@@ -57,12 +49,12 @@ function App() {
    * times. A banner states it once, stays until dismissed, and leaves the page
    * usable underneath.
    */
-  function reportProblem(message: string) {
+  const reportProblem = useCallback((message: string) => {
     console.error(message);
     setProblem(message);
-  }
+  }, []);
 
-  async function loadProjects() {
+  const loadProjects = useCallback(async () => {
     try {
       const result = await invoke<Project[]>("list_projects");
       setProjects(result);
@@ -71,7 +63,20 @@ function App() {
       // library, and the empty state would cheerfully invite a first import.
       reportProblem(`读取项目列表失败：${String(e)}`);
     }
-  }
+  }, [reportProblem]);
+
+  useEffect(() => {
+    // Nothing here can succeed without the bridge, and trying produces a banner
+    // per command that looks like damaged data. See `lib/bridge.ts`.
+    if (bridge === "none") return;
+    // `loadProjects` sets state only after its awaited `invoke` resolves, so
+    // nothing cascades a render from inside the effect itself; the rule cannot
+    // see past the async boundary.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadProjects();
+    // `bridge` cannot change while the window is open, so this still runs once;
+    // naming it keeps the effect honest rather than widening an existing warning.
+  }, [bridge, loadProjects]);
 
   async function deleteProject(id: string) {
     try {
@@ -97,6 +102,12 @@ function App() {
   }, []);
 
   const enterCompare = useCallback(() => setView("compare"), []);
+
+  // Settings is its own view rather than a modal: the LLM form is the only
+  // form that must survive while the project pages stay put underneath.
+  const openSettings = useCallback(() => setView("settings"), []);
+
+  const exitSettings = useCallback(() => setView("home"), []);
 
   const exitCompare = useCallback(() => {
     setCompareSelection(new Set());
@@ -152,6 +163,8 @@ function App() {
         onDeleteProject={deleteProject}
         themeChoice={themeChoice}
         onThemeChoice={chooseTheme}
+        onOpenSettings={openSettings}
+        onExitSettings={exitSettings}
       />
       <main className="flex-1 overflow-auto">
         {/* The padding lives inside the scroller rather than on it: a sticky
@@ -181,6 +194,7 @@ function App() {
             <Analysis projectId={selectedProjectId} onBack={goHome} />
           )}
           {view === "compare" && <Compare selection={compareSelection} />}
+          {view === "settings" && <Settings />}
         </div>
       </main>
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Panel, SectionTitle, StatCard, SECTION_ANCHOR } from "../components/Cards";
 import SectionNav from "../components/SectionNav";
@@ -37,7 +38,7 @@ import {
   severityStyle,
   wordsMeasured,
 } from "../lib/format";
-import type { ProjectAnalysis, ReportMeta } from "../types";
+import type { AiAnalysis, AiProgressEvent, ProjectAnalysis, ReportMeta } from "../types";
 
 interface AnalysisProps {
   projectId: string;
@@ -74,6 +75,34 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportingKnowsphere, setExportingKnowsphere] = useState(false);
   const [exportNote, setExportNote] = useState<string | null>(null);
+  /**
+   * The Quick tier's three tasks, read from cache on load and refreshed by
+   * `run_ai_analysis`. Kept entirely apart from `data`: the statistical
+   * analysis never waits for the LLM and an AI verdict never darkens it — a
+   * missing AI panel is a page that still says everything the numbers say.
+   */
+  const [ai, setAi] = useState<AiAnalysis | null>(null);
+  const [aiRunning, setAiRunning] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  // Dimension -> provisional status, filled by `ai-progress` while a run is
+  // in flight, so each panel can say "mine landed" before the invoke returns.
+  const [aiLive, setAiLive] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    // Cache-read only: opening a project must never put text on the wire.
+    // A failure here (or three absent tasks) leaves every panel at 「未生成」.
+    invoke<AiAnalysis>("get_ai_analysis", { projectId })
+      .then((result) => {
+        if (!cancelled) setAi(result);
+      })
+      .catch(() => {
+        if (!cancelled) setAi(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, reload]);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,6 +178,34 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
       await invoke("report_export", { reportId: report.report_id, path: target });
       return `已导出：${target}`;
     });
+  }
+
+  /**
+   * Run (or force-rerun) the three Quick tasks. One call runs all three in
+   * parallel; each panel updates as its own task settles, and one task's
+   * failure stays in its own panel. A rejected invoke here means the whole
+   * call never started — an unconfigured endpoint is exactly that, and its
+   * message names what is missing, so it is shown rather than swallowed.
+   */
+  async function runAi(force?: boolean) {
+    setAiRunning(true);
+    setAiError(null);
+    setAiLive({});
+    const unlisten = await listen<AiProgressEvent>("ai-progress", (event) => {
+      const p = event.payload;
+      if (p.type === "task") {
+        setAiLive((prev) => ({ ...prev, [p.dimension]: p.status }));
+      }
+    });
+    try {
+      const result = await invoke<AiAnalysis>("run_ai_analysis", { projectId, force });
+      setAi(result);
+    } catch (e) {
+      setAiError(String(e));
+    } finally {
+      setAiRunning(false);
+      unlisten();
+    }
   }
 
   /**
@@ -287,6 +344,11 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
   // of section names labels every curve's X axis.
   const segmentLabels = (conflict.points.length > 0 ? conflict.points : pacing.points).map(
     (p) => p.section,
+  );
+  // Chapter names the arc/theme 描述 may cite: the same names the prompt's chapter
+  // summaries are built from, so a citation in the text lands on a real section.
+  const aiCitations = Array.from(
+    new Set(t1.sections.map((s) => s.path).filter((p) => p !== "")),
   );
 
   return (
@@ -998,7 +1060,17 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
       <ConflictSection conflict={conflict} />
 
       {/* Theme analysis */}
-      <ThemeSection theme={theme} segmentLabels={segmentLabels} />
+      <ThemeSection
+        theme={theme}
+        segmentLabels={segmentLabels}
+        ai={ai?.theme_ai ?? null}
+        aiRunning={aiRunning}
+        aiInFlight={aiLive["theme-ai"]}
+        aiError={aiError}
+        onRunAi={runAi}
+        citations={aiCitations}
+        fallbackAnchor="theme"
+      />
 
       {/* Setting analysis */}
       <SettingSection setting={setting} />
@@ -1013,13 +1085,29 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
       <ExplicitSection explicit={explicit} />
 
       {/* Story structure: where the document's own signals place a shape, never a score */}
-      <StructureSection structure={structure} />
+      <StructureSection
+        structure={structure}
+        ai={ai?.arc_ai ?? null}
+        aiRunning={aiRunning}
+        aiInFlight={aiLive["arc-ai"]}
+        aiError={aiError}
+        onRunAi={runAi}
+        citations={aiCitations}
+        fallbackAnchor="story-structure"
+      />
 
       {/* Time line: what the text says about when, and whether its dates agree */}
       <TimelineSection timeline={timeline} />
 
       {/* Author voice: how the text is written, never a score */}
-      <VoiceSection voice={voice} />
+      <VoiceSection
+        voice={voice}
+        ai={ai?.voice_ai ?? null}
+        aiRunning={aiRunning}
+        aiInFlight={aiLive["voice-ai"]}
+        aiError={aiError}
+        onRunAi={runAi}
+      />
 
       {/* Final review checklist: the numbers above that still need a decision */}
       <ChecklistSection checklist={checklist} projectId={projectId} />
