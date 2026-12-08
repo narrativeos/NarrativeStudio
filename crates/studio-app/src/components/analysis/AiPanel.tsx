@@ -33,7 +33,7 @@ interface AiPanelProps {
 }
 
 /**
- * One Quick-tier LLM task as the UI shows it.
+ * One LLM task as the UI shows it — Quick tier or Deep tier alike.
  *
  * The 铁律 in component form: whatever this panel renders is a description,
  * never a measurement — the label 「AI 生成，非测量」 sits on every generated
@@ -148,7 +148,7 @@ function AiPanel({
         <div className="flex items-start gap-3">
           <p className="flex-1 text-sm text-text-muted">
             {generating
-              ? "生成中：文本将发给所配置的端点，三个任务并行，各自落地各自显示。"
+              ? "生成中：文本将发给所配置的端点，各任务并行，各自落地各自显示。"
               : "这份稿子还没有生成过。生成后，这里是一段读稿描述，不是评分。"}
           </p>
           <button

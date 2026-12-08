@@ -16,6 +16,7 @@ import StructureSection from "../components/analysis/StructureSection";
 import ThemeSection from "../components/analysis/ThemeSection";
 import TimelineSection from "../components/analysis/TimelineSection";
 import VoiceSection from "../components/analysis/VoiceSection";
+import AiPanel from "../components/analysis/AiPanel";
 import BarList from "../components/charts/BarList";
 import LineChart from "../components/charts/LineChart";
 import RadarChart from "../components/charts/RadarChart";
@@ -76,10 +77,11 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
   const [exportingKnowsphere, setExportingKnowsphere] = useState(false);
   const [exportNote, setExportNote] = useState<string | null>(null);
   /**
-   * The Quick tier's three tasks, read from cache on load and refreshed by
-   * `run_ai_analysis`. Kept entirely apart from `data`: the statistical
-   * analysis never waits for the LLM and an AI verdict never darkens it — a
-   * missing AI panel is a page that still says everything the numbers say.
+   * The AI tasks, read from cache on load and refreshed by `run_ai_analysis`.
+   * Quick is three tasks; Deep is those three plus five more. Kept entirely
+   * apart from `data`: the statistical analysis never waits for the LLM and an
+   * AI verdict never darkens it — a missing AI panel is a page that still says
+   * everything the numbers say.
    */
   const [ai, setAi] = useState<AiAnalysis | null>(null);
   const [aiRunning, setAiRunning] = useState(false);
@@ -181,13 +183,14 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
   }
 
   /**
-   * Run (or force-rerun) the three Quick tasks. One call runs all three in
-   * parallel; each panel updates as its own task settles, and one task's
-   * failure stays in its own panel. A rejected invoke here means the whole
-   * call never started — an unconfigured endpoint is exactly that, and its
-   * message names what is missing, so it is shown rather than swallowed.
+   * Run (or force-rerun) the AI tasks. One call runs the whole tier in
+   * parallel — three tasks for Quick, eight for Deep; each panel updates as
+   * its own task settles, and one task's failure stays in its own panel. A
+   * rejected invoke here means the whole call never started — an unconfigured
+   * endpoint is exactly that, and its message names what is missing, so it is
+   * shown rather than swallowed.
    */
-  async function runAi(force?: boolean) {
+  async function runAi(force?: boolean, tier: "quick" | "deep" = "quick") {
     setAiRunning(true);
     setAiError(null);
     setAiLive({});
@@ -198,7 +201,7 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
       }
     });
     try {
-      const result = await invoke<AiAnalysis>("run_ai_analysis", { projectId, force });
+      const result = await invoke<AiAnalysis>("run_ai_analysis", { projectId, force, tier });
       setAi(result);
     } catch (e) {
       setAiError(String(e));
@@ -207,6 +210,10 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
       unlisten();
     }
   }
+
+  /** The five Deep panels' 生成: one click runs the whole Deep tier — the
+   *  Quick three reuse their cache, the five land in their own dimensions. */
+  const runAiDeep = (force?: boolean) => runAi(force, "deep");
 
   /**
    * Recompute now, ignoring the persisted cache.
@@ -512,6 +519,18 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
               </ul>
             )}
           </Panel>
+          {/* 关键建议（AI）：规则引擎建议之上的优先级归纳。指向维度不指向
+              地点，所以没有章节引用——引用只对有章节可跳的任务开放。 */}
+          <div className="mt-4">
+            <AiPanel
+              title="关键建议（AI）"
+              task={ai?.advice_ai ?? null}
+              running={aiRunning}
+              inFlight={aiLive["advice-ai"]}
+              error={aiError}
+              onRun={runAiDeep}
+            />
+          </div>
         </div>
       </section>
 
@@ -760,6 +779,20 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
             )}
           </Panel>
         </div>
+        {/* 角色弧线（AI）：出场轨迹的读稿描述，落在角色图与名单之下。
+            不评分、不进清单：它描述的正是上面那张表读出来的东西。 */}
+        <div className="mt-4">
+          <AiPanel
+            title="角色弧线（AI）"
+            task={ai?.char_ai ?? null}
+            running={aiRunning}
+            inFlight={aiLive["char-ai"]}
+            error={aiError}
+            onRun={runAiDeep}
+            citations={aiCitations}
+            fallbackAnchor="narrative"
+          />
+        </div>
       </section>
 
       {/* Plot analysis */}
@@ -914,6 +947,20 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
             </div>
           </Panel>
         </div>
+        {/* 情节线提取（AI）：逐章阶段的读稿描述，落在线索表之下。与叙事
+            弧线的区别在角度：这里读的是阶段与空窗，不是转折点。 */}
+        <div className="mt-4">
+          <AiPanel
+            title="情节线提取（AI）"
+            task={ai?.plotline_ai ?? null}
+            running={aiRunning}
+            inFlight={aiLive["plot-ai"]}
+            error={aiError}
+            onRun={runAiDeep}
+            citations={aiCitations}
+            fallbackAnchor="plot"
+          />
+        </div>
       </section>
 
       {/* Pacing analysis */}
@@ -1057,7 +1104,16 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
       </section>
 
       {/* Conflict analysis */}
-      <ConflictSection conflict={conflict} />
+      <ConflictSection
+        conflict={conflict}
+        ai={ai?.conflict_ai ?? null}
+        aiRunning={aiRunning}
+        aiInFlight={aiLive["conflict-ai"]}
+        aiError={aiError}
+        onRunAi={runAiDeep}
+        citations={aiCitations}
+        fallbackAnchor="conflict"
+      />
 
       {/* Theme analysis */}
       <ThemeSection
@@ -1110,7 +1166,17 @@ function Analysis({ projectId, onBack }: AnalysisProps) {
       />
 
       {/* Final review checklist: the numbers above that still need a decision */}
-      <ChecklistSection checklist={checklist} projectId={projectId} />
+      <ChecklistSection
+        checklist={checklist}
+        projectId={projectId}
+        ai={ai?.concerns_ai ?? null}
+        aiRunning={aiRunning}
+        aiInFlight={aiLive["concerns-ai"]}
+        aiError={aiError}
+        onRunAi={runAiDeep}
+        citations={aiCitations}
+        fallbackAnchor="checklist"
+      />
     </div>
   );
 }

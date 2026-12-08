@@ -1069,11 +1069,18 @@ export type AiTask =
   | { status: "skipped"; reason: string }
   | { status: "error"; message: string };
 
-/** The three Quick tasks for one project; `null` means never generated. */
+/** The AI tasks for one project; `null` means never generated. The first
+ *  three are the Quick tier; the five Deep-tier fields are simply absent on a
+ *  Quick-only cache — optional, never a bad shape. */
 export interface AiAnalysis {
   voice_ai: AiTask | null;
   arc_ai: AiTask | null;
   theme_ai: AiTask | null;
+  char_ai?: AiTask | null;
+  conflict_ai?: AiTask | null;
+  plotline_ai?: AiTask | null;
+  advice_ai?: AiTask | null;
+  concerns_ai?: AiTask | null;
 }
 
 /** One `ai-progress` event while a Quick run is in flight. */

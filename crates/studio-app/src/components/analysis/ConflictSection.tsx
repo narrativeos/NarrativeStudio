@@ -1,5 +1,6 @@
 import { Panel, SectionTitle, StatCard, SECTION_ANCHOR } from "../Cards";
 import LineChart from "../charts/LineChart";
+import AiPanel from "./AiPanel";
 import {
   conflictTypeLabel,
   conflictVerdictLabel,
@@ -9,7 +10,21 @@ import {
   formatPercent,
   formatScore,
 } from "../../lib/format";
-import type { ConflictStats } from "../../types";
+import type { AiTask, ConflictStats } from "../../types";
+
+interface ConflictSectionProps {
+  conflict: ConflictStats;
+  /** The cached 冲突分析 task; null means never generated. */
+  ai?: AiTask | null;
+  /** An AI-tier run is in flight. */
+  aiRunning?: boolean;
+  /** This task's provisional status mid-run. */
+  aiInFlight?: string;
+  aiError?: string | null;
+  onRunAi?: (force?: boolean) => void;
+  citations?: string[];
+  fallbackAnchor?: string;
+}
 
 interface ConflictSectionProps {
   conflict: ConflictStats;
@@ -23,7 +38,16 @@ interface ConflictSectionProps {
  * When no vocabulary was found the score is absent rather than zero — the screen
  * says so instead of showing a red 0 that would read as a verdict on the story.
  */
-function ConflictSection({ conflict }: ConflictSectionProps) {
+function ConflictSection({
+  conflict,
+  ai,
+  aiRunning,
+  aiInFlight,
+  aiError,
+  onRunAi,
+  citations,
+  fallbackAnchor,
+}: ConflictSectionProps) {
   const score = conflict.conflict_score;
   const curve = conflict.points.map((p) => ({
     label: p.section || "(root)",
@@ -193,6 +217,22 @@ function ConflictSection({ conflict }: ConflictSectionProps) {
           )}
         </Panel>
       </div>
+      {/* The AI 冲突分析 lives under the curve it reads and changes none of
+          it: no score above reads this panel. */}
+      {onRunAi && (
+        <div className="mt-4">
+          <AiPanel
+            title="冲突分析（AI）"
+            task={ai ?? null}
+            running={aiRunning ?? false}
+            inFlight={aiInFlight}
+            error={aiError}
+            onRun={onRunAi}
+            citations={citations}
+            fallbackAnchor={fallbackAnchor}
+          />
+        </div>
+      )}
     </section>
   );
 }

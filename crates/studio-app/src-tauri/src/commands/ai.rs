@@ -1,10 +1,13 @@
-//! The T2 Quick tier: three LLM tasks — 文风描述、叙事弧线、主题提取.
+//! The T2 LLM tier: three Quick tasks — 文风描述、叙事弧线、主题提取 — and,
+//! behind the `deep` 档位, five more — 角色弧线、冲突分析、情节线提取、关键
+//! 建议、关注点生成.
 //!
 //! The statistical analysis never waits for this module and this module never
-//! changes it: the three tasks run only when the user asks (`run_ai_analysis`),
-//! their results sit in three own cache dimensions (`voice-ai` / `arc-ai` /
-//! `theme-ai`) with `score` NULL, and every answer is tagged
-//! `ok | skipped | error` — one task failing cannot darken the other two, and
+//! changes it: the tasks run only when the user asks (`run_ai_analysis`),
+//! their results sit in their own cache dimensions (`voice-ai` / `arc-ai` /
+//! `theme-ai` / `char-ai` / `conflict-ai` / `plot-ai` / `advice-ai` /
+//! `concerns-ai`) with `score` NULL, and every answer is tagged
+//! `ok | skipped | error` — one task failing cannot darken the others, and
 //! no task can darken the measured panels. The 铁律: an AI answer is a
 //! description, not a measurement — it enters no score and no checklist, and
 //! the UI and the report must label it 「AI 生成，非测量」.
@@ -17,9 +20,14 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use studio_analysis::{
-    arc_ai_prompt, document_hash, run_pacing_analysis, run_plot_analysis, run_structure_analysis,
-    run_theme_analysis, run_voice_analysis, theme_ai_prompt, voice_ai_prompt, AI_PROMPT_VERSION,
-    ARC_AI_PROMPT_VERSION, THEME_AI_PROMPT_VERSION,
+    advice_ai_prompt, arc_ai_prompt, char_arc_ai_prompt, concerns_ai_prompt, conflict_ai_prompt,
+    document_hash, plotline_ai_prompt, run_assessment, run_cliche_analysis, run_conflict_analysis,
+    run_dialogue_analysis, run_explicit_analysis, run_pacing_analysis, run_plot_analysis,
+    run_review_checklist, run_setting_analysis, run_structure_analysis, run_theme_analysis,
+    run_timeline_analysis, run_t0_analysis, run_t1_analysis, run_voice_analysis, theme_ai_prompt,
+    voice_ai_prompt, ADVICE_AI_PROMPT_VERSION, AI_PROMPT_VERSION, ARC_AI_PROMPT_VERSION,
+    CHAR_AI_PROMPT_VERSION, CONCERNS_AI_PROMPT_VERSION, CONFLICT_AI_PROMPT_VERSION,
+    ChecklistSource, PLOTLINE_AI_PROMPT_VERSION, THEME_AI_PROMPT_VERSION,
 };
 use studio_storage::{load_result, save_result};
 use tauri::{AppHandle, Emitter, State};
@@ -29,13 +37,31 @@ use crate::commands::analyze::load_project_document;
 use crate::llm::{self, LlmConfig};
 use crate::AppState;
 
-// The three extra cache dimensions. Same rule as the statistical ones: the
+// The eight AI cache dimensions. Same rule as the statistical ones: the
 // frontend's `analysis-shape.ts` treats the matching `*_ai` fields as optional
-// — a cache written before this tier simply lacks them, which is not a bad
+// — a cache written before a tier simply lacks them, which is not a bad
 // shape.
 pub const D_VOICE_AI: &str = "voice-ai";
 pub const D_ARC_AI: &str = "arc-ai";
 pub const D_THEME_AI: &str = "theme-ai";
+/// The five Deep-tier dimensions. A Quick-tier cache simply has no rows here.
+pub const D_CHAR_AI: &str = "char-ai";
+pub const D_CONFLICT_AI: &str = "conflict-ai";
+pub const D_PLOTLINE_AI: &str = "plot-ai";
+pub const D_ADVICE_AI: &str = "advice-ai";
+pub const D_CONCERNS_AI: &str = "concerns-ai";
+
+/// Every dimension, Quick first: the order cache reads and the bundle maps.
+const ALL_DIMENSIONS: [&str; 8] = [
+    D_VOICE_AI,
+    D_ARC_AI,
+    D_THEME_AI,
+    D_CHAR_AI,
+    D_CONFLICT_AI,
+    D_PLOTLINE_AI,
+    D_ADVICE_AI,
+    D_CONCERNS_AI,
+];
 
 /// The tier label these rows carry: a T2 table entry that no statistical
 /// history query should mix into a T0/T1 series.
@@ -64,15 +90,22 @@ pub enum AiTask {
     },
 }
 
-/// The Quick tier as one page bundle: each task's cached-or-fresh verdict.
+/// The AI tier as one page bundle: each task's cached-or-fresh verdict.
+/// The five Deep fields are simply absent on a Quick-tier cache — optional
+/// on the frontend, `None` here.
 #[derive(Debug, Clone, Serialize)]
 pub struct AiAnalysis {
     pub voice_ai: Option<AiTask>,
     pub arc_ai: Option<AiTask>,
     pub theme_ai: Option<AiTask>,
+    pub char_ai: Option<AiTask>,
+    pub conflict_ai: Option<AiTask>,
+    pub plotline_ai: Option<AiTask>,
+    pub advice_ai: Option<AiTask>,
+    pub concerns_ai: Option<AiTask>,
 }
 
-/// Progress events for the three tasks, in the shape `import-progress` uses.
+/// Progress events for the tasks, in the shape `import-progress` uses.
 #[derive(Clone, Serialize)]
 #[serde(tag = "type")]
 pub enum AiProgress {
@@ -172,6 +205,112 @@ fn quick_specs(doc: &studio_core::document::DocumentData) -> Result<Vec<TaskSpec
     ])
 }
 
+/// Build the five Deep-tier prompts on top of the Quick three. The extra
+/// statistical passes are the same pure functions the analysis pipeline runs —
+/// recomputing them beats deserializing cached payloads to rebuild prompts,
+/// and a Deep run is a Deep run: the machine agreed to spend the tokens.
+fn deep_specs(doc: &studio_core::document::DocumentData) -> Result<Vec<TaskSpec>, String> {
+    let mut specs = quick_specs(doc)?;
+
+    let t0 = run_t0_analysis(doc).map_err(|e| e.to_string())?;
+    let t1 = run_t1_analysis(doc).map_err(|e| e.to_string())?;
+    let plot = run_plot_analysis(doc).map_err(|e| e.to_string())?;
+    let conflict = run_conflict_analysis(doc).map_err(|e| e.to_string())?;
+
+    let (char_prompt, char_skip) = gated(char_arc_ai_prompt(&t1, doc), || {
+        "没有人物实体：没有可追踪出场轨迹的人。".to_string()
+    });
+    let (conflict_prompt, conflict_skip) = gated(conflict_ai_prompt(&conflict, doc), || {
+        "没有一处冲突词汇命中：无冲突，不硬造。".to_string()
+    });
+    let plotline_gate = if plot.readable {
+        gated(plotline_ai_prompt(&plot, doc), || {
+            "读不出可追踪的线索。".to_string()
+        })
+    } else {
+        (
+            None,
+            Some(if plot.note.is_empty() {
+                "这条线读不到：文本里没有可追踪的线索。".to_string()
+            } else {
+                plot.note.clone()
+            }),
+        )
+    };
+    let (plotline_prompt, plotline_skip) = plotline_gate;
+
+    // The advice and concerns prompts read the roll-up: one checklist run
+    // feeds both, and the checklist itself reads every dimension's result.
+    let pacing = run_pacing_analysis(doc).map_err(|e| e.to_string())?;
+    let structure = run_structure_analysis(doc, &pacing, &plot).map_err(|e| e.to_string())?;
+    let setting = run_setting_analysis(doc).map_err(|e| e.to_string())?;
+    let cliche = run_cliche_analysis(doc).map_err(|e| e.to_string())?;
+    let dialogue = run_dialogue_analysis(doc).map_err(|e| e.to_string())?;
+    let explicit = run_explicit_analysis(doc).map_err(|e| e.to_string())?;
+    let timeline = run_timeline_analysis(doc).map_err(|e| e.to_string())?;
+    let voice = run_voice_analysis(doc).map_err(|e| e.to_string())?;
+    let checklist = run_review_checklist(&ChecklistSource {
+        t0: &t0,
+        plot: &plot,
+        pacing: &pacing,
+        conflict: &conflict,
+        setting: &setting,
+        cliche: &cliche,
+        dialogue: &dialogue,
+        explicit: &explicit,
+        structure: &structure,
+        timeline: &timeline,
+        voice: &voice,
+    });
+    let assessment = run_assessment(&t0, &t1);
+
+    let (advice_prompt, advice_skip) = gated(advice_ai_prompt(&assessment, &checklist), || {
+        "没有维度被打过分：无可排序的东西。".to_string()
+    });
+    let (concerns_prompt, concerns_skip) = gated(concerns_ai_prompt(&checklist, doc), || {
+        "待确认清单为空：没有规则拿到可指认的数字。".to_string()
+    });
+
+    specs.extend([
+        TaskSpec {
+            dimension: D_CHAR_AI,
+            name: "角色弧线",
+            prompt: char_prompt,
+            skip_reason: char_skip,
+            version: CHAR_AI_PROMPT_VERSION,
+        },
+        TaskSpec {
+            dimension: D_CONFLICT_AI,
+            name: "冲突分析",
+            prompt: conflict_prompt,
+            skip_reason: conflict_skip,
+            version: CONFLICT_AI_PROMPT_VERSION,
+        },
+        TaskSpec {
+            dimension: D_PLOTLINE_AI,
+            name: "情节线提取",
+            prompt: plotline_prompt,
+            skip_reason: plotline_skip,
+            version: PLOTLINE_AI_PROMPT_VERSION,
+        },
+        TaskSpec {
+            dimension: D_ADVICE_AI,
+            name: "关键建议",
+            prompt: advice_prompt,
+            skip_reason: advice_skip,
+            version: ADVICE_AI_PROMPT_VERSION,
+        },
+        TaskSpec {
+            dimension: D_CONCERNS_AI,
+            name: "关注点",
+            prompt: concerns_prompt,
+            skip_reason: concerns_skip,
+            version: CONCERNS_AI_PROMPT_VERSION,
+        },
+    ]);
+    Ok(specs)
+}
+
 fn cached_task(
     conn: &duckdb::Connection,
     pid: Uuid,
@@ -183,21 +322,24 @@ fn cached_task(
         .and_then(|row| serde_json::from_str(&row.data).ok()))
 }
 
-/// Run (or reuse) the three Quick tasks for one project.
+/// Run (or reuse) the AI tasks for one project: `tier` selects `quick` (3
+/// tasks, the default) or `deep` (8 tasks — the Quick three plus five more).
 ///
-/// The three network calls go out together; each one's completion is announced
+/// The network calls all go out together; each one's completion is announced
 /// as it happens through `ai-progress`, and each one's failure lands only in
 /// its own tagged `error`. Nothing here can change what the statistical
-/// analysis returns: this command writes three dimensions the statistical
-/// bundle never reads.
+/// analysis returns: this command writes dimensions the statistical bundle
+/// never reads.
 #[tauri::command]
 pub(crate) async fn run_ai_analysis(
     app: AppHandle,
     state: State<'_, AppState>,
     project_id: String,
     force: Option<bool>,
+    tier: Option<String>,
 ) -> Result<AiAnalysis, String> {
     let force = force.unwrap_or(false);
+    let tier = tier.unwrap_or_else(|| "quick".to_string());
     let pid = Uuid::parse_str(&project_id).map_err(|e| e.to_string())?;
 
     // Config first: an unconfigured machine answers with the sentence that
@@ -213,8 +355,12 @@ pub(crate) async fn run_ai_analysis(
         let storage = state.storage.lock().map_err(|e| e.to_string())?;
         let doc = load_project_document(&storage.conn, pid)?;
         let input_hash = document_hash(&doc).map_err(|e| e.to_string())?;
-        let specs = quick_specs(&doc)?;
-        let mut cached: Vec<Option<AiTask>> = Vec::with_capacity(3);
+        let specs = match tier.as_str() {
+            "quick" => quick_specs(&doc)?,
+            "deep" => deep_specs(&doc)?,
+            other => return Err(format!("未知 AI 档位: {other}（可用：quick / deep）")),
+        };
+        let mut cached: Vec<Option<AiTask>> = Vec::with_capacity(specs.len());
         for spec in &specs {
             cached.push(if force {
                 None
@@ -226,33 +372,22 @@ pub(crate) async fn run_ai_analysis(
     };
 
     let config = Arc::new(config);
-    // Three futures, joined: the Quick tier's ~20 s is one round trip, not
-    // three in a row. Each branch emits as its own task settles. `quick_specs`
-    // always returns the three tasks in this order.
-    let voice_future = run_task(
-        Arc::clone(&config),
-        app.clone(),
-        &specs[0],
-        cached[0].clone(),
-    );
-    let arc_future = run_task(
-        Arc::clone(&config),
-        app.clone(),
-        &specs[1],
-        cached[1].clone(),
-    );
-    let theme_future = run_task(
-        Arc::clone(&config),
-        app.clone(),
-        &specs[2],
-        cached[2].clone(),
-    );
-    let (voice, arc, theme) = tokio::join!(voice_future, arc_future, theme_future);
-    let results: Vec<(&'static str, Option<AiTask>)> = vec![
-        (voice.0, Some(voice.1)),
-        (arc.0, Some(arc.1)),
-        (theme.0, Some(theme.1)),
-    ];
+    // Every task goes out at once: the Quick tier's ~20 s is one round trip,
+    // and the Deep tier's eight are eight round trips in parallel, each with
+    // its own timeout and verdict. Each branch emits as its own task settles;
+    // results map back by dimension, so completion order cannot matter.
+    let count = specs.len();
+    let mut set = tokio::task::JoinSet::new();
+    for (spec, cached) in specs.into_iter().zip(cached) {
+        let config = Arc::clone(&config);
+        let app = app.clone();
+        set.spawn(async move { run_task(config, app, &spec, cached).await });
+    }
+    let mut results: Vec<(&'static str, Option<AiTask>)> = Vec::with_capacity(count);
+    while let Some(joined) = set.join_next().await {
+        let (dimension, task) = joined.map_err(|e| format!("AI 任务线程失败：{e}"))?;
+        results.push((dimension, Some(task)));
+    }
 
     // Persist in one short lock: ok and skipped verdicts stay, errors do not.
     {
@@ -281,11 +416,12 @@ pub(crate) async fn run_ai_analysis(
     bundle_from(results)
 }
 
-/// The Quick tier as it stands in the cache — read-only, never outbound.
+/// The AI tier as it stands in the cache — read-only, never outbound.
 ///
 /// The compare view reads the two books' 文风描述 through this path: 对比绝不
 /// 出网, a book that never generated one simply shows `None` and the page
-/// renders 「未生成」.
+/// renders 「未生成」. A Deep-tier read simply finds no rows in the five extra
+/// dimensions on a machine that only ever ran Quick.
 #[tauri::command]
 pub(crate) fn get_ai_analysis(
     state: State<AppState>,
@@ -302,14 +438,14 @@ pub(crate) fn get_ai_analysis(
 pub(crate) fn cached_ai_bundle(conn: &duckdb::Connection, pid: Uuid) -> Result<AiAnalysis, String> {
     let doc = load_project_document(conn, pid)?;
     let input_hash = document_hash(&doc).map_err(|e| e.to_string())?;
-    let mut results = Vec::with_capacity(3);
-    for dimension in [D_VOICE_AI, D_ARC_AI, D_THEME_AI] {
+    let mut results = Vec::with_capacity(ALL_DIMENSIONS.len());
+    for dimension in ALL_DIMENSIONS {
         results.push((dimension, cached_task(conn, pid, dimension, &input_hash)?));
     }
     bundle_from(results)
 }
 
-/// One Quick task end to end: run (or reuse) it, then announce it. The
+/// One task end to end: run (or reuse) it, then announce it. The
 /// announcement fires as this branch settles, so the UI sees 文风描述 land
 /// while 叙事弧线 is still in flight.
 async fn run_task(
@@ -375,11 +511,21 @@ fn bundle_from(results: Vec<(&'static str, Option<AiTask>)>) -> Result<AiAnalysi
     let mut voice_ai = None;
     let mut arc_ai = None;
     let mut theme_ai = None;
+    let mut char_ai = None;
+    let mut conflict_ai = None;
+    let mut plotline_ai = None;
+    let mut advice_ai = None;
+    let mut concerns_ai = None;
     for (dimension, task) in results {
         match dimension {
             D_VOICE_AI => voice_ai = task,
             D_ARC_AI => arc_ai = task,
             D_THEME_AI => theme_ai = task,
+            D_CHAR_AI => char_ai = task,
+            D_CONFLICT_AI => conflict_ai = task,
+            D_PLOTLINE_AI => plotline_ai = task,
+            D_ADVICE_AI => advice_ai = task,
+            D_CONCERNS_AI => concerns_ai = task,
             other => return Err(format!("未知 AI 维度: {other}")),
         }
     }
@@ -387,6 +533,11 @@ fn bundle_from(results: Vec<(&'static str, Option<AiTask>)>) -> Result<AiAnalysi
         voice_ai,
         arc_ai,
         theme_ai,
+        char_ai,
+        conflict_ai,
+        plotline_ai,
+        advice_ai,
+        concerns_ai,
     })
 }
 
@@ -414,6 +565,31 @@ mod tests {
         assert!(matches!(bundle.voice_ai, Some(AiTask::Ok { .. })));
         assert!(bundle.arc_ai.is_none());
         assert!(matches!(bundle.theme_ai, Some(AiTask::Skipped { .. })));
+    }
+
+    #[test]
+    fn the_deep_dimensions_land_in_their_own_fields_too() {
+        // Same mapping, eight dimensions: a Deep-tier cache read must not
+        // drop any of the five extra verdicts on the floor.
+        let mut results: Vec<(&'static str, Option<AiTask>)> =
+            ALL_DIMENSIONS.iter().map(|d| (*d, None)).collect();
+        results[3] = (D_CHAR_AI, Some(ok_task()));
+        results[7] = (D_CONCERNS_AI, Some(AiTask::Skipped { reason: "r".into() }));
+        let bundle = bundle_from(results).unwrap();
+        assert!(matches!(bundle.char_ai, Some(AiTask::Ok { .. })));
+        assert!(matches!(bundle.concerns_ai, Some(AiTask::Skipped { .. })));
+        assert!(bundle.conflict_ai.is_none());
+        assert!(bundle.advice_ai.is_none());
+    }
+
+    #[test]
+    fn the_quick_three_are_the_first_three_of_eight() {
+        // 档位切换不能错位：Deep 是 Quick 三个任务加五个，顺序同一套。
+        assert_eq!(
+            &ALL_DIMENSIONS[..3],
+            &[D_VOICE_AI, D_ARC_AI, D_THEME_AI]
+        );
+        assert_eq!(ALL_DIMENSIONS.len(), 8);
     }
 
     #[test]

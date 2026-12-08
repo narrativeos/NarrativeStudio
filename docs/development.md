@@ -250,7 +250,8 @@ pnpm --filter studio-app tauri build
 | `STUDIO_DATA_DIR` | 数据存储目录 | `~/.NarrativeStudio/` |
 | `RUST_LOG` | 日志级别 | `info` |
 
-> 统计侧全部为确定性规则计算。AI Quick 档（文风描述 / 叙事弧线 / 主题提取三个描述任务）由 `run_ai_analysis` 显式触发，端点与密钥存于 DuckDB `settings` 而非环境变量（见 §6.5）。
+> 统计侧全部为确定性规则计算。AI 两档（Quick：文风描述 / 叙事弧线 / 主题提取三任务；Deep：另加角色弧线 /
+> 冲突分析 / 情节线提取 / 关键建议 / 关注点五任务）由 `run_ai_analysis` 显式触发，端点与密钥存于 DuckDB `settings` 而非环境变量（见 §6.5）。
 
 ---
 
@@ -373,8 +374,8 @@ Tauri Commands 按领域分组在 `studio-app/src-tauri/src/commands/`（`projec
 | `report_export_pdf` | `{ report_id, path }` | `path` | 把已入库报告的 Markdown 经 typst 现编译成真正的 PDF 写盘并记录路径（拉丁字体内嵌、中文回退系统 CJK 字体，见 §6.6） |
 | `export_knowsphere` | `{ project_id, path }` | `path` | 渲染 `.knowsphere.json`（供 NarratSphere 消费）、按 schema 契约自检后写入指定路径（见 product-design.md §Knowsphere 导出契约） |
 | `get_llm_config` / `set_llm_config` | `-` / `{ baseUrl?, model?, apiKey? }` | `LlmConfigView` | LLM 端点配置；密钥存 DuckDB `settings`，返回一律打码，绝不进日志与错误 |
-| `run_ai_analysis` | `{ project_id }` | `AiAnalysis` | AI Quick 档三任务（文风描述 / 叙事弧线 / 主题提取）`tokio::join!` 并行，逐任务发 `ai-progress` 事件；失败不缓存、不阻塞统计结果（见 §6.5） |
-| `get_ai_analysis` | `{ project_id }` | `AiAnalysis` | 只读三任务的缓存 verdict，绝不出网（分析页展示与双书对比都走这条路径） |
+| `run_ai_analysis` | `{ project_id, force?, tier? }` | `AiAnalysis` | AI 两档任务（tier 默认 `quick` 三任务；`deep` 八任务，含 Quick 三任务缓存复用）全部并行发出，逐任务发 `ai-progress` 事件；失败不缓存、不阻塞统计结果（见 §6.5） |
+| `get_ai_analysis` | `{ project_id }` | `AiAnalysis` | 只读八任务的缓存 verdict，绝不出网（分析页展示与双书对比都走这条路径） |
 
 > 上表是**已实现**的命令面。设计稿中的异步任务合约（`analyze_cancel` / `analyze_status` / `settings_get` / `settings_update`）尚未实现：当前分析命令同步返回结果（用 `async fn` + `spawn_blocking` 保证不阻塞 UI 线程），没有 `TaskId` + 事件流。
 
@@ -641,8 +642,8 @@ mod tests {
 
 ### 6.2 LLM 任务实现模板
 
-> 统计侧仍是确定性规则（`run_xxx_analysis(&doc)`），Quick 档不改变它一个字节。LLM 通道落在
-> `studio-app/src-tauri/src/commands/ai.rs`：三个 prompt 由 `studio-analysis/src/ai_prompts.rs` 的纯函数
+> 统计侧仍是确定性规则（`run_xxx_analysis(&doc)`），AI 两档不改变它一个字节。LLM 通道落在
+> `studio-app/src-tauri/src/commands/ai.rs`：八个 prompt 由 `studio-analysis/src/ai_prompts.rs` 的纯函数
 > builder 构造，门与统计侧的 readable/source 判定同源——读不到就不猜，缺什么就在 verdict 里写明缺什么。
 > 与缓存键的关系：AI 行用独立 tier `t2-ai` 与统计行分离，`input_hash` 同一份文档指纹；
 > LLM 失败既不落缓存也不影响统计结果返回。
@@ -697,7 +698,7 @@ pub async fn run_analysis(&self, project_id: &str) -> Result<()> {
 
 分析是纯函数（同一文档 → 同一结果），所以结果按输入指纹持久化，二次打开项目直接读缓存而不重算。
 
-**缓存键**：`(project_id, dimension, input_hash)`，其中 `dimension ∈ {t0, t1, plot, pacing, conflict, theme, setting, cliche, dialogue, explicit, structure, timeline, voice, checklist, assessment}`。AI Quick 档的三个任务共用同一张缓存表：`dimension ∈ {voice-ai, arc-ai, theme-ai}`、tier 为独立的 `t2-ai`（统计行的 tier 不变），`score` 列恒为 NULL——AI 输出是**描述不是测量**，不参与评分与清单。verdict 三种：ok（存正文与 model / 生成时间 / prompt 版本）、skipped（存门给出的未生成原因）、error **不落库**（下次运行自然重试）。`input_hash` 与统计侧同一份文档指纹：稿子一改，旧描述天然过期。情节线在 `score` 列存 `coherence_score`、节奏在 `score` 列存 `pace_score`、冲突在 `score` 列存 `conflict_score`、主题在 `score` 列存 `theme_score`、场景在 `score` 列存 `setting_score`、陈词滥调在 `score` 列存 `cliche_score`（未检测到冲突用词、没有可用名词词汇、既没有点名地点也没有环境用词、或全文不足 1000 字不足以按万字密度评分时该列为 NULL——缺席本身也要被记住，读回来仍然是「未评分」而不是 0）；对话/叙事比例、显式语言、故事结构、时间线、作者声音与最终审查清单则**永远没有分数**：比例不是评级，30% 对白并不比 5% 更好或更坏；内容也不是评级，一部战争题材并不比田园题材更差；形状更不是评级，契合三幕不是优点，有意拒绝这个形状也不是缺点；时间也不是评级，一部从不写日期的故事并不比每页挂一份日历的故事差；写法同样不是评级，长句不比短句好，留余地的叙述也不比下断言的叙述差；清单更不是评级，每一项是一个待回答的问题，而问题没有分数。所以这六个维度的 `score` 恒为 NULL 而不是 0。这样分析历史不必解开 payload 也能横向比较。新增维度不需要改 `ANALYSIS_VERSION`：旧库缺少该维度的行，读取时天然 miss，会重算并补齐全部维度。清单是**派生行**（由其余维度的结果算出，不读正文），改它的规则或阈值要 bump `ANALYSIS_VERSION`，否则同一份缓存里会出现新清单配旧数字（见 §6.9）。
+**缓存键**：`(project_id, dimension, input_hash)`，其中 `dimension ∈ {t0, t1, plot, pacing, conflict, theme, setting, cliche, dialogue, explicit, structure, timeline, voice, checklist, assessment}`。AI 两档的任务共用同一张缓存表：`dimension ∈ {voice-ai, arc-ai, theme-ai, char-ai, conflict-ai, plot-ai, advice-ai, concerns-ai}`（Quick 库只会有前三个维度的行，后五个天然 miss 不是坏形状）、tier 为独立的 `t2-ai`（统计行的 tier 不变），`score` 列恒为 NULL——AI 输出是**描述不是测量**，不参与评分与清单。verdict 三种：ok（存正文与 model / 生成时间 / prompt 版本）、skipped（存门给出的未生成原因）、error **不落库**（下次运行自然重试）。`input_hash` 与统计侧同一份文档指纹：稿子一改，旧描述天然过期。情节线在 `score` 列存 `coherence_score`、节奏在 `score` 列存 `pace_score`、冲突在 `score` 列存 `conflict_score`、主题在 `score` 列存 `theme_score`、场景在 `score` 列存 `setting_score`、陈词滥调在 `score` 列存 `cliche_score`（未检测到冲突用词、没有可用名词词汇、既没有点名地点也没有环境用词、或全文不足 1000 字不足以按万字密度评分时该列为 NULL——缺席本身也要被记住，读回来仍然是「未评分」而不是 0）；对话/叙事比例、显式语言、故事结构、时间线、作者声音与最终审查清单则**永远没有分数**：比例不是评级，30% 对白并不比 5% 更好或更坏；内容也不是评级，一部战争题材并不比田园题材更差；形状更不是评级，契合三幕不是优点，有意拒绝这个形状也不是缺点；时间也不是评级，一部从不写日期的故事并不比每页挂一份日历的故事差；写法同样不是评级，长句不比短句好，留余地的叙述也不比下断言的叙述差；清单更不是评级，每一项是一个待回答的问题，而问题没有分数。所以这六个维度的 `score` 恒为 NULL 而不是 0。这样分析历史不必解开 payload 也能横向比较。新增维度不需要改 `ANALYSIS_VERSION`：旧库缺少该维度的行，读取时天然 miss，会重算并补齐全部维度。清单是**派生行**（由其余维度的结果算出，不读正文），改它的规则或阈值要 bump `ANALYSIS_VERSION`，否则同一份缓存里会出现新清单配旧数字（见 §6.9）。
 
 `input_hash = SHA-256(ANALYSIS_VERSION ‖ 每个 block 的字节长度 ‖ block 的 JSON)`（`studio-analysis/src/hash.rs`）：
 
@@ -722,7 +723,7 @@ pub async fn run_analysis(&self, project_id: &str) -> Result<()> {
 - **长列表截断**：词表 15 项、其余列表 20 项，并写明「另有 N 项未列出」；表格单元格转义 `|` 与换行，避免被分析的文本破坏表格。
 - **最后一节是最终审查清单**：每项渲染成 `- [ ]`（Markdown 原生复选框）加一行触发它的数字，四组恒全列出。它不新增措辞来源，
   因此 HTML/PDF 无需第二套渲染器就带上这一节；知识球导出是图而不是报告章节，作者声音与清单都不在其中（见 §6.9）。
-- **AI 描述一节（可选）**：缓存里有 Quick 档 verdict 时，`report_generate` 在作者声音之后、最终审查清单之前追加
+- **AI 描述一节（可选）**：缓存里有 AI 档 verdict 时，`report_generate` 在作者声音之后、最终审查清单之前追加
   「## AI 描述（AI 生成，非测量）」——它只读缓存，导出不发出任何网络请求；ok 打正文加 `_model · 时间 · 版本_`，skipped 打「未生成：原因」，error 或缺失打「未生成」（错误内容不打印，免得泄漏端点配置）。从未生成 AI 的书一节整体缺失，报告与统计版逐字节一致；知识球导出不含 AI。
 - **PDF 直接产出 `.pdf`**：`studio_report::render_pdf(&markdown)` 用 typst 排版，把**已入库的那份 Markdown**
   编译成真正的 PDF（`render_typst` 先转 typst 标记，A4；拉丁字体内嵌、中文回退系统 CJK 字体，无需浏览器与打印对话框）。
@@ -1142,6 +1143,6 @@ git push origin feat/analysis-word-frequency
 │  任务层级:                                                   │
 │  T0 (纯统计) → 并行, <100ms, 无 LLM                         │
 │  T1 (结构)   → 并行, <2s, 无 LLM                            │
-│  T2 (LLM)   → Quick 档 3 任务并行, 5-60s, 显式触发           │
+│  T2 (LLM)   → Quick 档 3 任务 / Deep 档 8 任务, 并行, 显式触发  │
 └─────────────────────────────────────────────────────────────┘
 ```

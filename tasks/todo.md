@@ -34,11 +34,16 @@
 - [x] Task A2: Compare.tsx 三区并排 AI 描述（AiCompareSection 同款口径，skipped 带原因）
 - [x] Task A3: 导出同步（CompareProject 增 arc_ai/theme_ai + Markdown 三节 + 新测试；write_ai_section 三次独立调用避开闭包异型）
 
-### B: Deep 档 8 任务（剩 5：角色弧线 / 冲突 / 情节线 / 建议 / 关注点）
-- [ ] 拍板 2: Deep 并发策略（建议并行，Quick 已是偏差先例）
-- [ ] 拍板 3: 触发方式（建议 run_ai_analysis 加档位参数）
-- [ ] Task B1: 5 个 prompt 构建器 + 快照测试
-- [ ] Task B2: Deep 接线（5 新缓存维度 + 复用 3 个 Quick 维度）
-- [ ] Task B3: UI——Deep 开关 + 5 个 AiPanel
-- [ ] Task B4（候选）: 对比/导出带 Deep 维度
-- [ ] Task B5: 文档同步
+### B: Deep 档 8 任务（剩 5：角色弧线 / 冲突 / 情节线 / 建议 / 关注点）✅ 已收口
+- [x] 拍板 2: Deep 并发策略——跟 Quick 并行（已落文档，§6.5.4 串行约束改写）
+- [x] 拍板 3: 触发方式——`run_ai_analysis` 加 `tier` 参数（quick 默认 / deep）
+- [x] Task B1: 5 个 prompt 构建器 + 9 个新测试（门与统计侧同源门；截断上限 12/8/12/12）
+- [x] Task B2: Deep 接线——五新维度（char/conflict/plot/advice/concerns-ai）；
+  Quick/Deep 统一走 JoinSet 并行（顺带把三任务 tokio::join! 换成同一套代码）；
+  bundle 八字段，旧缓存缺五字段不算坏形状
+- [x] Task B3: UI——五个新 AiPanel（角色/冲突/情节线/建议/关注点）；
+  偏差：未加全局开关，Deep 由五个新面板的生成按钮触发（一点即八任务，
+  Quick 三任务命中缓存复用）；分析页三 Quick 面板不变
+- [ ] Task B4（候选，不阻塞）: 对比页 / 导出带 Deep 维度
+- [x] Task B5: 文档同步（development 命令表/缓存维度/架构图 + product-design
+  §6.5.2 实现状态/§6.5.4 并发表述/M4 补 Deep 条目 + studio-core LlmTier 注释）

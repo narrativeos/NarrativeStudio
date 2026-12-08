@@ -94,9 +94,9 @@ impl Default for AnalysisOptions {
 /// LLM usage tier.
 ///
 /// Note: this enum is the design's tier vocabulary, not the live switch.
-/// The Quick tier is implemented outside `analyze_project` — it is triggered
-/// by the `run_ai_analysis` command so the statistical/default path stays
-/// byte-identical; passing `Quick` in [`AnalysisOptions`] does nothing yet.
+/// Both tiers are triggered by the `run_ai_analysis` command's `tier`
+/// parameter so the statistical/default path stays byte-identical; passing
+/// a tier in [`AnalysisOptions`] does nothing yet.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LlmTier {
@@ -106,7 +106,9 @@ pub enum LlmTier {
     /// Quick AI — 3 LLM tasks (文风描述 / 叙事弧线 / 主题提取), run in
     /// parallel by `run_ai_analysis`; ~20s end to end.
     Quick,
-    /// Deep AI — 8 LLM tasks, ~60s. Not implemented.
+    /// Deep AI — 8 LLM tasks (Quick's 3 plus 角色弧线 / 冲突 / 情节线 /
+    /// 建议 / 关注点), the same parallel wiring under `tier: "deep"`; the
+    /// Quick 3 reuse their cache.
     Deep,
 }
 

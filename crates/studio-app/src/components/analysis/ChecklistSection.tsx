@@ -1,13 +1,24 @@
 import { useMemo, useState } from "react";
 import { Panel, SectionTitle, SECTION_ANCHOR } from "../Cards";
+import AiPanel from "./AiPanel";
 import { checklistBadgeStyle, checklistGroupLabel, formatInt } from "../../lib/format";
 import { readTicks, tickProgress, toggleTick, writeTicks } from "../../lib/checklist";
-import type { ChecklistItem, ReviewChecklist } from "../../types";
+import type { AiTask, ChecklistItem, ReviewChecklist } from "../../types";
 
 interface ChecklistSectionProps {
   checklist: ReviewChecklist;
   /** Ticks are per project: two books are worked through separately. */
   projectId: string;
+  /** The cached 关注点 task; null means never generated. */
+  ai?: AiTask | null;
+  /** An AI-tier run is in flight. */
+  aiRunning?: boolean;
+  /** This task's provisional status mid-run. */
+  aiInFlight?: string;
+  aiError?: string | null;
+  onRunAi?: (force?: boolean) => void;
+  citations?: string[];
+  fallbackAnchor?: string;
 }
 
 /**
@@ -18,7 +29,17 @@ interface ChecklistSectionProps {
  * item records reading progress in the browser store and changes no analysis result,
  * which is why the row never turns a fault colour and why the list carries no score.
  */
-function ChecklistSection({ checklist, projectId }: ChecklistSectionProps) {
+function ChecklistSection({
+  checklist,
+  projectId,
+  ai,
+  aiRunning,
+  aiInFlight,
+  aiError,
+  onRunAi,
+  citations,
+  fallbackAnchor,
+}: ChecklistSectionProps) {
   // Ticks are read from the browser store, and the store is per project: switching
   // projects swaps the list rather than writing over the previous one. Holding the
   // project the ticks belong to alongside them lets the swap happen during render,
@@ -87,6 +108,23 @@ function ChecklistSection({ checklist, projectId }: ChecklistSectionProps) {
               </Panel>
             );
           })}
+        </div>
+      )}
+
+      {/* The AI 关注点 reads the same list the rules raised, and ticks none of
+          it: a generated concern answers no checkbox. */}
+      {onRunAi && (
+        <div className="mt-4">
+          <AiPanel
+            title="关注点（AI）"
+            task={ai ?? null}
+            running={aiRunning ?? false}
+            inFlight={aiInFlight}
+            error={aiError}
+            onRun={onRunAi}
+            citations={citations}
+            fallbackAnchor={fallbackAnchor}
+          />
         </div>
       )}
     </section>
