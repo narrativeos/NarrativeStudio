@@ -188,8 +188,8 @@ pub(crate) fn run_import(
     let mut project = Project::new(&project_name);
     project.source_path = Some(project_path.to_string());
 
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
-    let project = create(&storage.conn, &project).map_err(|e| e.to_string())?;
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = create(&conn, &project).map_err(|e| e.to_string())?;
 
     // 6. Save document
     app_handle
@@ -204,7 +204,7 @@ pub(crate) fn run_import(
         .ok();
 
     save_document(
-        &storage.conn,
+        &conn,
         project.project_id,
         &doc,
         Some(&|current, total| {
@@ -302,12 +302,12 @@ pub(crate) fn run_text_import(
     let mut project = Project::new(&title);
     project.source_path = Some(file_path.to_string());
 
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
-    let project = create(&storage.conn, &project).map_err(|e| e.to_string())?;
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = create(&conn, &project).map_err(|e| e.to_string())?;
 
     emit_status(app_handle, "写入数据库 ...");
     save_document(
-        &storage.conn,
+        &conn,
         project.project_id,
         &doc,
         Some(&|current, total| {

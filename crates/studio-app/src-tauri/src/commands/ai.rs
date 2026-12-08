@@ -58,8 +58,8 @@ pub(crate) async fn run_ai_analysis(
     let pid = Uuid::parse_str(&project_id).map_err(|e| e.to_string())?;
 
     let prepared = {
-        let storage = state.storage.lock().map_err(|e| e.to_string())?;
-        prepare_ai(&storage.conn, pid, force, &tier)?
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        prepare_ai(&conn, pid, force, &tier)?
     };
 
     // The awaits below must not hold the storage lock, or the whole app waits
@@ -80,8 +80,8 @@ pub(crate) async fn run_ai_analysis(
 
     // Persist in one short lock: ok and skipped verdicts stay, errors do not.
     {
-        let storage = state.storage.lock().map_err(|e| e.to_string())?;
-        persist_ai_results(&storage.conn, pid, &prepared.input_hash, &results)?;
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        persist_ai_results(&conn, pid, &prepared.input_hash, &results)?;
     }
 
     let _ = app.emit("ai-progress", AiProgress::Done);
@@ -101,8 +101,8 @@ pub(crate) fn get_ai_analysis(
     project_id: String,
 ) -> Result<AiAnalysis, String> {
     let pid = Uuid::parse_str(&project_id).map_err(|e| e.to_string())?;
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
-    pipeline_get_ai_analysis(&storage.conn, pid)
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    pipeline_get_ai_analysis(&conn, pid)
 }
 
 #[cfg(test)]

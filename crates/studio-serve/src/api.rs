@@ -24,8 +24,12 @@ use studio_pipeline::{self, execute_ai_tasks, get_ai_analysis, persist_ai_result
 
 /// 一个 API 实例的全部状态：真库的一个连接。锁只在 prepare/读/写的短段
 /// 里持有——计算相位拿着 `Prepared` 里搬出来的数据跑，连接空闲。
+///
+/// 锁是 `Arc<Mutex<Connection>>`：桌面端把同一把锁交给这个状态，于是
+/// 命令与 API 两个面共用一把锁、同一个连接——不存在两把锁护着
+/// 一个 Connection 的假安全。
 pub struct ApiState {
-    pub conn: Mutex<duckdb::Connection>,
+    pub conn: Arc<Mutex<duckdb::Connection>>,
     pub db_path: PathBuf,
 }
 
@@ -385,7 +389,7 @@ pub fn open_state() -> Result<Arc<ApiState>, String> {
         .map_err(|e| format!("打开数据库失败（{}）：{e}", db_path.display()))?;
     studio_storage::run_migrations(&conn).map_err(|e| e.to_string())?;
     Ok(Arc::new(ApiState {
-        conn: Mutex::new(conn),
+        conn: Arc::new(Mutex::new(conn)),
         db_path,
     }))
 }

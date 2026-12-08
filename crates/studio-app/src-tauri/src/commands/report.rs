@@ -48,8 +48,8 @@ pub(crate) async fn report_generate(
     // AI rows ride the cache only, read under one short lock; the analysis
     // above already released the connection, so this cannot deadlock against it.
     let (title, created_at, markdown) = {
-        let storage = state.storage.lock().map_err(|e| e.to_string())?;
-        render_project_report(&analysis, &cached_ai_bundle(&storage.conn, pid)?)
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        render_project_report(&analysis, &cached_ai_bundle(&conn, pid)?)
     };
 
     let report = StoredReport {
@@ -62,8 +62,8 @@ pub(crate) async fn report_generate(
     };
     // The connection is only taken after the analysis above released it, so
     // generating a report cannot deadlock against the analysis path.
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
-    save_report(&storage.conn, &report).map_err(|e| e.to_string())?;
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    save_report(&conn, &report).map_err(|e| e.to_string())?;
 
     Ok(ReportMeta {
         report_id: report.report_id.to_string(),
@@ -88,8 +88,8 @@ pub(crate) async fn report_export(
 ) -> Result<String, String> {
     let rid = Uuid::parse_str(&report_id).map_err(|e| e.to_string())?;
     let markdown = {
-        let storage = state.storage.lock().map_err(|e| e.to_string())?;
-        get_report(&storage.conn, rid)
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        get_report(&conn, rid)
             .map_err(|e| e.to_string())?
             .ok_or_else(|| format!("报告不存在：{report_id}"))?
             .markdown
@@ -97,8 +97,8 @@ pub(crate) async fn report_export(
 
     std::fs::write(&path, markdown).map_err(|e| format!("写入报告失败：{e}"))?;
 
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
-    mark_exported(&storage.conn, rid, &path).map_err(|e| e.to_string())?;
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    mark_exported(&conn, rid, &path).map_err(|e| e.to_string())?;
     Ok(path)
 }
 
@@ -118,8 +118,8 @@ pub(crate) async fn report_export_html(
 ) -> Result<String, String> {
     let rid = Uuid::parse_str(&report_id).map_err(|e| e.to_string())?;
     let markdown = {
-        let storage = state.storage.lock().map_err(|e| e.to_string())?;
-        get_report(&storage.conn, rid)
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        get_report(&conn, rid)
             .map_err(|e| e.to_string())?
             .ok_or_else(|| format!("报告不存在：{report_id}"))?
             .markdown
@@ -127,8 +127,8 @@ pub(crate) async fn report_export_html(
 
     std::fs::write(&path, render_html(&markdown)).map_err(|e| format!("写入报告失败：{e}"))?;
 
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
-    mark_exported(&storage.conn, rid, &path).map_err(|e| e.to_string())?;
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    mark_exported(&conn, rid, &path).map_err(|e| e.to_string())?;
     Ok(path)
 }
 
@@ -148,8 +148,8 @@ pub(crate) async fn report_export_pdf(
 ) -> Result<String, String> {
     let rid = Uuid::parse_str(&report_id).map_err(|e| e.to_string())?;
     let markdown = {
-        let storage = state.storage.lock().map_err(|e| e.to_string())?;
-        get_report(&storage.conn, rid)
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        get_report(&conn, rid)
             .map_err(|e| e.to_string())?
             .ok_or_else(|| format!("报告不存在：{report_id}"))?
             .markdown
@@ -161,8 +161,8 @@ pub(crate) async fn report_export_pdf(
         .map_err(|e| e.to_string())?;
     std::fs::write(&path, bytes).map_err(|e| format!("写入报告失败：{e}"))?;
 
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
-    mark_exported(&storage.conn, rid, &path).map_err(|e| e.to_string())?;
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    mark_exported(&conn, rid, &path).map_err(|e| e.to_string())?;
     Ok(path)
 }
 
@@ -189,8 +189,8 @@ pub(crate) async fn export_knowsphere(
 
     // Entity identities come straight from the database.
     let entities = {
-        let storage = state.storage.lock().map_err(|e| e.to_string())?;
-        entity_stats_for_project(&storage.conn, pid).map_err(|e| e.to_string())?
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        entity_stats_for_project(&conn, pid).map_err(|e| e.to_string())?
     };
 
     let doc = render_knowsphere(&KnowsphereInput {
@@ -263,9 +263,9 @@ pub(crate) async fn compare_report_generate(
     // travels into the file. A book that never generated stays None and
     // prints 未生成, matching what the Compare page shows.
     {
-        let storage = state.storage.lock().map_err(|e| e.to_string())?;
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
         for (pid, project) in pids.iter().zip(projects.iter_mut()) {
-            let bundle = cached_ai_bundle(&storage.conn, *pid)?;
+            let bundle = cached_ai_bundle(&conn, *pid)?;
             project.voice_ai = ok_description(bundle.voice_ai);
             project.arc_ai = ok_description(bundle.arc_ai);
             project.theme_ai = ok_description(bundle.theme_ai);

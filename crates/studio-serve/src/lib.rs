@@ -14,5 +14,6 @@
 
 pub mod api;
 pub mod contract;
+pub mod server;
 pub mod metrics;
 pub mod report;

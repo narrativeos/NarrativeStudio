@@ -15,8 +15,8 @@ use crate::AppState;
 /// Current LLM configuration, minus the secret.
 #[tauri::command]
 pub(crate) fn get_llm_config(state: State<AppState>) -> Result<LlmConfigView, String> {
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
-    Ok(llm::config_view(&storage.conn))
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    Ok(llm::config_view(&conn))
 }
 
 /// Store the configuration. `api_key: None` keeps whatever is stored; an empty
@@ -29,7 +29,7 @@ pub(crate) fn set_llm_config(
     model: String,
     api_key: Option<String>,
 ) -> Result<LlmConfigView, String> {
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
-    llm::save_config(&storage.conn, &endpoint, &model, api_key.as_deref())?;
-    Ok(llm::config_view(&storage.conn))
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    llm::save_config(&conn, &endpoint, &model, api_key.as_deref())?;
+    Ok(llm::config_view(&conn))
 }

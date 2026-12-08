@@ -31,6 +31,8 @@ uuid = { version = "1", features = ["v4"] }
 # `crate::llm` so command call sites keep their shape.
 studio-llm = { path = "../../studio-llm" }
 studio-pipeline = { path = "../../studio-pipeline" }
+# 命令面挂进桌面进程：同一套路由、同一把锁（R0 共存）。
+studio-serve = { path = "../../studio-serve" }
 reqwest = { workspace = true }
 # tokio::join! for the three concurrent Quick-tier calls in commands/ai.rs;
 # Tauri already runs commands on this runtime.

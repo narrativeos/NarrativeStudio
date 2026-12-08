@@ -5091,6 +5091,7 @@ dependencies = [
  "studio-llm",
  "studio-pipeline",
  "studio-report",
+ "studio-serve",
  "studio-storage",
  "tauri",
  "tauri-build",

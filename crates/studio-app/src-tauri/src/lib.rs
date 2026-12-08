@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use duckdb::Connection;
 use serde::Serialize;
@@ -13,13 +13,14 @@ mod commands;
 pub use studio_llm as llm;
 
 /// Application state holding the storage layer.
+///
+/// 锁是 `Arc<Mutex<Connection>>` 而不是普通 Mutex：同一把锁同时交给
+/// 进程内挂起的 HTTP 命令面（studio-serve 的 routes）——命令与 API
+/// 两个面共用一把锁、同一个连接，不存在两把锁护着一个 Connection
+/// 的假安全，也不存在「桌面开着 Web 就连不上」的锁库降级。
 pub struct AppState {
-    storage: Mutex<Storage>,
-}
-
-/// Combined storage holding the shared connection.
-struct Storage {
-    conn: Connection,
+    pub conn: Arc<Mutex<Connection>>,
+    pub db_path: std::path::PathBuf,
 }
 
 /// Progress event payload sent to the frontend during import.
@@ -66,7 +67,8 @@ impl AppState {
         run_migrations(&conn).map_err(|e| format!("Failed to run migrations: {e}"))?;
 
         Ok(Self {
-            storage: Mutex::new(Storage { conn }),
+            conn: Arc::new(Mutex::new(conn)),
+            db_path,
         })
     }
 }
@@ -124,16 +126,39 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(move |app| match AppState::new(app.handle()) {
-            Ok(state) => {
-                app.manage(state);
-                Ok(())
-            }
-            Err(e) => {
-                eprintln!("NarrativeStudio 启动失败:\n{e}");
-                *error_for_setup.lock().unwrap() = Some(e);
-                Ok(())
-            }
+        .setup(move |app| {
+            let state = match AppState::new(app.handle()) {
+                Ok(state) => state,
+                Err(e) => {
+                    eprintln!("NarrativeStudio 启动失败:\n{e}");
+                    *error_for_setup.lock().unwrap() = Some(e);
+                    return Ok(());
+                }
+            };
+            app.manage(state);
+
+            // 命令面挂进桌面进程：同一把锁、同一套路由（studio_serve 的
+            // server::run），桌面开着时浏览器照样连 4808 读库分析——三张
+            // 面同时在场，不再轮流出场。端口被占（独立 sidecar 在跑）只
+            // 警告不炸：两个宿主总能活一个。
+            let state = app.state::<AppState>();
+            let api_state = Arc::new(studio_serve::api::ApiState {
+                conn: Arc::clone(&state.conn),
+                db_path: state.db_path.clone(),
+            });
+            tauri::async_runtime::spawn(async move {
+                let bind = std::env::var("STUDIO_SIDECAR_BIND")
+                    .unwrap_or_else(|_| "127.0.0.1".to_string());
+                let port: u16 = std::env::var("STUDIO_SIDECAR_PORT")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(4808);
+                match studio_serve::server::run(&bind, port, Some(api_state)).await {
+                    Ok(()) => {}
+                    Err(e) => eprintln!("命令面未挂载（桌面端照常）：{e}"),
+                }
+            });
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::project::list_projects,

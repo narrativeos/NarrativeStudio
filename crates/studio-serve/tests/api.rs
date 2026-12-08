@@ -24,7 +24,7 @@ fn seeded_state() -> (Arc<ApiState>, String) {
     let doc = studio_import::parse_txt("测试稿", &text).expect("parse txt");
     studio_storage::save_document(&conn, project.project_id, &doc, None).expect("save document");
     let state = Arc::new(ApiState {
-        conn: Mutex::new(conn),
+        conn: Arc::new(Mutex::new(conn)),
         db_path,
     });
     let pid = project.project_id.to_string();

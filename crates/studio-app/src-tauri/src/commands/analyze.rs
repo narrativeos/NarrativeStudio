@@ -51,8 +51,8 @@ pub(crate) fn analyze_project_inner(
 ) -> Result<(ProjectAnalysis, String), String> {
     let pid = Uuid::parse_str(project_id).map_err(|e| e.to_string())?;
     let prepared = {
-        let storage = state.storage.lock().map_err(|e| e.to_string())?;
-        prepare_analysis(&storage.conn, pid, force)?
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        prepare_analysis(&conn, pid, force)?
     };
     if let Some(analysis) = prepared.cached {
         return Ok((analysis, prepared.input_hash));
@@ -61,9 +61,9 @@ pub(crate) fn analyze_project_inner(
     // A cache-write failure must not lose the analysis the user is waiting for:
     // warn and return the fresh result, which simply costs a recompute next time.
     {
-        let storage = state.storage.lock().map_err(|e| e.to_string())?;
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
         if let Err(e) =
-            persist_analysis(&storage.conn, pid, &prepared.input_hash, &analysis)
+            persist_analysis(&conn, pid, &prepared.input_hash, &analysis)
         {
             eprintln!("分析结果写入缓存失败（本次结果仍已返回）: {e}");
         }
@@ -135,10 +135,8 @@ pub(crate) fn list_documents(
     state: State<AppState>,
     project_id: String,
 ) -> Result<Vec<(String, String)>, String> {
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
-    let mut stmt = storage
-        .conn
-        .prepare(
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare(
             "SELECT doc_id, title FROM documents WHERE project_id = ? ORDER BY created_at DESC",
         )
         .map_err(|e| e.to_string())?;
@@ -160,8 +158,8 @@ pub(crate) fn load_document_cmd(
     state: State<AppState>,
     doc_id: String,
 ) -> Result<studio_core::document::DocumentData, String> {
-    let storage = state.storage.lock().map_err(|e| e.to_string())?;
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
     let doc_uuid: uuid::Uuid =
         uuid::Uuid::parse_str(&doc_id).map_err(|e: uuid::Error| e.to_string())?;
-    load_document(&storage.conn, doc_uuid).map_err(|e| e.to_string())
+    load_document(&conn, doc_uuid).map_err(|e| e.to_string())
 }
