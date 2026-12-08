@@ -1,0 +1,30 @@
+# TODO: 作者声音 LLM 半边 · Quick 档 3 任务（明细与验收见 plan.md）
+
+已拍板：密钥存 DuckDB settings；Quick = voice + 弧线 + 主题；双书对比并排展示 AI 文风描述（只读缓存）。
+
+## Phase 1: Foundation
+- [x] Task 1: LLM 客户端与配置（studio-app：llm.rs + DuckDB settings + get/set_llm_config，密钥打码）
+- [x] Task 2: voice 文风 prompt 构建器（studio-analysis：ai_prompts.rs 纯函数 + 快照测试）
+- [x] Task 3: arc / theme prompt 构建器（复用骨架；readable/source 门与统计侧同源；章节摘要由 builder 从 doc 内部派生）
+
+- [x] Checkpoint: Foundation
+- [x] cargo test 通过（workspace 449 绿）；mock 端点跑通；三个 prompt 快照稳定
+
+## Phase 2: 接线
+- [x] Task 4: AI 半边后端接线（commands/ai.rs：run_ai_analysis / get_ai_analysis；voice-ai/arc-ai/theme-ai 三缓存维度；三任务 tokio::join! 并行 + ai-progress；失败不缓存不阻塞；analyze_project 保持不动以保默认档逐字节一致——偏差：Quick 档由独立命令触发而非 analyze_project 的 llm_tier 参数）
+- [x] Task 5: UI 设置页 + 作者声音 AI 面板（偏差：AI 字段不进 ProjectAnalysis/analysis-shape，而是独立的 AiAnalysis 结构由 get_ai_analysis/run_ai_analysis 返回；缓存缺失时面板保持「未生成」）
+- [x] Task 6: UI 弧线 / 主题面板的 AI 标注区（含 skipped 原因与章节锚点跳转；引用名取自 t1.sections 的章节路径，落空时回到本节锚点）
+
+## Checkpoint: Core Features
+- [x] 默认档逐字节一致（golden/integration 绿）；AI 档三任务端到端；单任务失败只影响自己
+
+## Phase 3: 对比、导出与文档
+- [x] Task 7: 双书对比并排 AI 文风描述（只读缓存，绝不为对比出网；未生成显示「未生成」；导出走 compare_report_generate 同一缓存读路径，报告 Markdown 新增「AI 文风描述（AI 生成，非测量）」一节，知识球导出不含）
+- [x] Task 8: 报告导出带 AI 章节（report_generate 只读缓存读三 verdict 追加「AI 描述（AI 生成，非测量）」一节；error 不打印错误内容只写「未生成」；空缓存一节整体缺失、golden 逐字节不变；HTML/PDF 从已入库 Markdown 排版自动跟随；知识球导出不含。新增 studio-report 3 个测试 + lib.rs 导出 AiTaskReport + ai.rs 抽出 cached_ai_bundle）
+- [x] Task 9: 文档同步（development.md §2 环境变量注/§4.1 命令表新增 get/set_llm_config+run/get_ai_analysis/§6.2 LLM 通道落点/§6.5 AI 缓存维度与 t2-ai tier/§6.6 AI 一节/§9.4 排障行/架构图 T2 行；product-design.md §6.5.2 实现状态注/§6.5.4 并行偏差注/M4 LLM 条目改已实现；studio-core LlmTier 注释标明 Quick 由 run_ai_analysis 触发而非 llm_tier 参数）
+
+## Checkpoint: Complete
+- [x] 全部验收标准满足，交人评审（lint/typecheck/前后端测试全绿，2026-12 提交）
+
+## Phase 4 候选（不阻塞）
+- Deep 档 8 任务；对比页并排弧线/主题 AI
