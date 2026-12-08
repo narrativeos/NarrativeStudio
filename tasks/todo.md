@@ -83,3 +83,6 @@ R0 三面收口 ✅（bbb652b 共存挂载 + 实机验收 + release.sh 发布链
 R1 Deep token 实测 ✅（usage 进缓存 + 9.2K/29K 回填 §6.5.4，预估改实测）
 
 R2 Web 面验收 ✅（真浏览器 Orca 八项全绿：列表/分析/AI/报告/对比/导出 md+pdf/设置回填；/api/render 路由 + 浏览器下载桥）
+
+fix(storage) 缓存写入改 upsert ✅（真库踩中 DuckDB 唯一索引删除失败；主键改写路径绕开，32 项存储测试绿）
+R3 MCP server ✅（studio-mcp crate + 六工具 + stdio 真库验收 + .mcp.json 样例 + docs/MCP.md）

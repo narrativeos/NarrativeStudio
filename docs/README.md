@@ -16,4 +16,5 @@
 | [product-design.md](product-design.md) | NarrativeStudio 产品设计文档（v0.1.0） |
 | [development.md](development.md) | NarrativeStudio 开发文档（v0.1.0） |
 | [API.md](API.md) | 测量面 + 命令面端点参考 |
+| [MCP.md](MCP.md) | agent 面：六个工具、铁律形态、共存提醒 |
 | [OPERATIONS.md](OPERATIONS.md) | 三种跑法 / 故障处置 / 缓存重试语义 |

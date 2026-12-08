@@ -38,12 +38,12 @@
 **验收**：清单全绿 + 修复各自的测试。
 
 ### R3: MCP server（1 天，依赖 R2 无——pipeline 中枢已就位）
-- [ ] 新 crate `studio-mcp`：`rmcp`（官方 Rust MCP SDK）+ stdio transport
-- [ ] 工具面 = 读与分析那半：`list_projects` / `analyze_project` /
+- [x] 新 crate `studio-mcp`：`rmcp`（官方 Rust MCP SDK）+ stdio transport
+- [x] 工具面 = 读与分析那半：`list_projects` / `analyze_project` /
   `get_ai_analysis` / `run_ai_analysis` / `compare` / `report_markdown`；
   底下是同一个 `studio-pipeline`，同库同哈希
-- [ ] 不做：导入、文件保存（agent 要的是读，不是写盘）
-- [ ] 挂进 agent 生态：配置进仓库的 MCP 设置样例，Orca/Claude 可用
+- [x] 不做：导入、文件保存（agent 要的是读，不是写盘）
+- [x] 挂进 agent 生态：配置进仓库的 MCP 设置样例，Orca/Claude 可用
 
 **验收**：agent 里 `list_projects` 报出真库项目；`analyze_project` 返回
 与桌面端一致的数字；无端点时 `run_ai_analysis` 的 skipped 原因如实上屏。

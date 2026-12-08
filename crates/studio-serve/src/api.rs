@@ -395,33 +395,16 @@ async fn set_llm_config(
 
 // ---------- startup ----------
 
-/// 数据库位置：`STUDIO_DB_PATH` 覆盖，缺省与桌面端同一个库——
-/// 命令面的意义就是两面读同一份结果，不同库就失去了这句话。
+/// 数据库位置这句话住在 studio-storage（三面同一个答案）；
+/// 这里只是给它一个 API 面的出口。
 pub fn resolve_db_path() -> PathBuf {
-    if let Ok(path) = std::env::var("STUDIO_DB_PATH") {
-        return PathBuf::from(path);
-    }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    if cfg!(target_os = "macos") {
-        PathBuf::from(home)
-            .join("Library/Application Support/com.narrativeos.studio")
-            .join("narrative_studio.duckdb")
-    } else {
-        PathBuf::from(home)
-            .join(".local/share/com.narrativeos.studio")
-            .join("narrative_studio.duckdb")
-    }
+    studio_storage::default_db_path()
 }
 
 /// Open the database for the API face: migrations, then a ready state.
 pub fn open_state() -> Result<Arc<ApiState>, String> {
-    let db_path = resolve_db_path();
-    if let Some(parent) = db_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("创建数据目录失败：{e}"))?;
-    }
-    let conn = duckdb::Connection::open(&db_path)
-        .map_err(|e| format!("打开数据库失败（{}）：{e}", db_path.display()))?;
-    studio_storage::run_migrations(&conn).map_err(|e| e.to_string())?;
+    let db_path = studio_storage::default_db_path();
+    let conn = studio_storage::open_default()?;
     Ok(Arc::new(ApiState {
         conn: Arc::new(Mutex::new(conn)),
         db_path,

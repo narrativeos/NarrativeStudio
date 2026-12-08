@@ -9,6 +9,7 @@ members = [
     "crates/studio-llm",
     "crates/studio-pipeline",
     "crates/studio-serve",
+    "crates/studio-mcp",
     "crates/studio-app/src-tauri",
 ]
 

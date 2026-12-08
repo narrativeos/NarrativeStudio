@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "narrative-studio": {
+      "command": "scripts/mcp-server.sh"
+    }
+  }
+}
