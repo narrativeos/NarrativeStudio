@@ -627,4 +627,185 @@ mod tests {
         assert!(prompt.is_none());
         assert_eq!(reason.as_deref(), Some("r"));
     }
+
+    /// 人工端到端验收：真实项目、真实端点、Deep 档八任务全跑一遍——
+    /// 命令体里除事件发射（需要 Tauri AppHandle）外的每一步都走真代码：
+    /// 真库真迁移、真配置读取、`deep_specs` 真 prompt、`chat_completion`
+    /// 真出网、ok/skipped 真落库、`cached_ai_bundle` 真读回。
+    ///
+    /// 跑法（默认 ignored，不吃日常 CI 时间）：
+    ///   cargo test -p studio-app --lib test_deep_tier_end_to_end -- --ignored --nocapture
+    /// 前提：Ollama 在 11434 端口跑着 qwen2.5:7b，应用本体没开着（否则锁库）。
+    #[tokio::test]
+    #[ignore]
+    async fn test_deep_tier_end_to_end() {
+        use studio_storage::{get_setting, run_migrations, set_setting};
+
+        let home = std::env::var("HOME").expect("HOME");
+        let db = std::path::Path::new(&home).join(
+            "Library/Application Support/com.narrativeos.studio/narrative_studio.duckdb",
+        );
+        assert!(db.exists(), "app database not found at {}", db.display());
+        let conn = duckdb::Connection::open(&db).expect("open app database");
+        run_migrations(&conn).expect("migrations");
+
+        // 真配置写进真 settings 表（key 就是设置页存的那份）。
+        set_setting(&conn, crate::llm::KEY_ENDPOINT, "http://localhost:11434/v1/chat/completions")
+            .expect("set endpoint");
+        set_setting(&conn, crate::llm::KEY_MODEL, "qwen2.5:7b").expect("set model");
+        set_setting(&conn, crate::llm::KEY_API_KEY, "ollama").expect("set key");
+        let config = crate::llm::require_config(&conn).expect("config");
+
+        // 选真实项目里最新的合稿那本。
+        let rows: Vec<(String, String)> = conn
+            .prepare("SELECT project_id::VARCHAR, name FROM projects ORDER BY created_at DESC")
+            .expect("prepare")
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .expect("query")
+            .filter_map(|r| r.ok())
+            .collect();
+        assert!(!rows.is_empty(), "library is empty");
+        let pid = Uuid::parse_str(&rows[0].0).expect("uuid");
+        println!("项目：{} ({})", rows[0].1, pid);
+
+        let doc = crate::commands::analyze::load_project_document(&conn, pid).expect("load document");
+        let input_hash = document_hash(&doc).expect("hash");
+        let specs: Vec<TaskSpec> = deep_specs(&doc).expect("deep specs");
+        assert_eq!(specs.len(), 8, "Deep 档恰好八个任务");
+        println!("\n文档 {} 字，八任务 prompt 就绪：", doc.total_char_count);
+
+        // 与命令同一条口径：命中即复用，只有缺的任务出网。本地 7B 上八任务
+        // 并行未必都挤得进 60s 超时——每轮只补轮缺口，已落地的不再计费，
+        // 这正是设置页「重试」按钮的语义，多跑到八维全落地为止。
+        let config = Arc::new(config);
+        let mut results: Vec<(&'static str, &'static str, AiTask)> = Vec::new();
+        for attempt in 1..=8 {
+            let mut set = tokio::task::JoinSet::new();
+            for spec in &specs {
+                let config = Arc::clone(&config);
+                let cached = cached_task(&conn, pid, spec.dimension, &input_hash)
+                    .expect("cache read")
+                    .filter(|t| !matches!(t, AiTask::Error { .. }));
+                let spec = TaskSpec {
+                    dimension: spec.dimension,
+                    name: spec.name,
+                    prompt: spec.prompt.clone(),
+                    skip_reason: spec.skip_reason.clone(),
+                    version: spec.version,
+                };
+                set.spawn(async move {
+                    let task = run_one_task(
+                        &config,
+                        spec.prompt.clone(),
+                        spec.skip_reason.clone(),
+                        cached,
+                        spec.version,
+                    )
+                    .await;
+                    (spec.dimension, spec.name, task)
+                });
+            }
+            let mut round = Vec::new();
+            while let Some(joined) = set.join_next().await {
+                round.push(joined.expect("task panicked"));
+            }
+            // ok/skipped 落库（与命令同一条路径：error 不落）。
+            for (dimension, _, task) in &round {
+                match task {
+                    AiTask::Error { .. } => {}
+                    other => {
+                        let data = serde_json::to_string(other).expect("serialize");
+                        studio_storage::save_result(
+                            &conn,
+                            pid,
+                            dimension,
+                            AI_TIER,
+                            &input_hash,
+                            None,
+                            &data,
+                        )
+                        .expect("save");
+                    }
+                }
+            }
+            // 汇总：后一轮的 verdict 覆盖前一轮同一维度的（缓存命中那份
+            // 就是已落库那份，重复落库同文无害）。
+            for (dimension, name, task) in round {
+                if let Some(slot) = results.iter_mut().find(|(d, _, _)| *d == dimension) {
+                    *slot = (dimension, name, task);
+                } else {
+                    results.push((dimension, name, task));
+                }
+            }
+            let bundle = cached_ai_bundle(&conn, pid).expect("bundle");
+            let landed = [
+                bundle.voice_ai.is_some() as usize,
+                bundle.arc_ai.is_some() as usize,
+                bundle.theme_ai.is_some() as usize,
+                bundle.char_ai.is_some() as usize,
+                bundle.conflict_ai.is_some() as usize,
+                bundle.plotline_ai.is_some() as usize,
+                bundle.advice_ai.is_some() as usize,
+                bundle.concerns_ai.is_some() as usize,
+            ]
+            .iter()
+            .sum::<usize>();
+            println!("第 {attempt} 轮：{}/8 维已落地", landed);
+            if landed == 8 {
+                break;
+            }
+            assert!(attempt < 8, "八轮之后仍有任务未落地，端点太慢或失败面太大");
+        }
+        results.sort_by_key(|(dimension, _, _)| {
+            ALL_DIMENSIONS.iter().position(|d| d == dimension).unwrap()
+        });
+
+        // 读回：缓存里的 verdict 与刚才落的一致。
+        let bundle = cached_ai_bundle(&conn, pid).expect("bundle");
+        println!("\n{:<14} {:<8} {}", "维度", "状态", "内容摘要");
+        println!("{}", "-".repeat(72));
+        for (dimension, name, task) in &results {
+            let summary = match task {
+                AiTask::Ok { text, model, prompt_version, generated_at } => format!(
+                    "{} 字 · {} · {} · {}",
+                    text.chars().count(), model, prompt_version, generated_at
+                ),
+                AiTask::Skipped { reason } => format!("跳过：{reason}"),
+                AiTask::Error { message } => format!("失败：{message}"),
+            };
+            println!("{:<14} {:<8} {}（{}）", dimension, task_status(task), summary, name);
+            let first = match task {
+                AiTask::Ok { text, .. } => text.chars().take(80).collect::<String>(),
+                _ => String::new(),
+            };
+            if !first.is_empty() {
+                println!("               └─ {first}…");
+            }
+            // 读回的那份必须与落库的一致：维度在、verdict 同态、正文同文。
+            let cached = match *dimension {
+                D_VOICE_AI => bundle.voice_ai.as_ref(),
+                D_ARC_AI => bundle.arc_ai.as_ref(),
+                D_THEME_AI => bundle.theme_ai.as_ref(),
+                D_CHAR_AI => bundle.char_ai.as_ref(),
+                D_CONFLICT_AI => bundle.conflict_ai.as_ref(),
+                D_PLOTLINE_AI => bundle.plotline_ai.as_ref(),
+                D_ADVICE_AI => bundle.advice_ai.as_ref(),
+                _ => bundle.concerns_ai.as_ref(),
+            };
+            match (cached, task) {
+                (Some(AiTask::Ok { text: ct, .. }), AiTask::Ok { text: t, .. }) => {
+                    assert_eq!(ct, t, "{dimension} 读回不一致");
+                }
+                (Some(AiTask::Skipped { .. }), AiTask::Skipped { ..}) => {}
+                (None, AiTask::Error { .. }) => {} // error 不落库，读回本来就该缺
+                (c, t) => panic!("{dimension}: 读回 {:?} 与落的 {:?} 不同态", c.is_some(), task_status(t)),
+            }
+        }
+        println!("\n八任务全部验收：真端点出网、真库落盘、读回一致。");
+        assert!(
+            get_setting(&conn, crate::llm::KEY_MODEL)
+                .expect("get")
+                .is_some()
+        );
+    }
 }
