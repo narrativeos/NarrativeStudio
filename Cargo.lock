@@ -5158,14 +5158,22 @@ name = "studio-serve"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
+ "duckdb",
  "serde",
  "serde_json",
  "sha2",
  "studio-analysis",
  "studio-core",
  "studio-import",
+ "studio-llm",
+ "studio-pipeline",
+ "studio-report",
+ "studio-storage",
  "thiserror 2.0.20",
  "tokio",
+ "tower",
+ "uuid",
 ]
 
 [[package]]

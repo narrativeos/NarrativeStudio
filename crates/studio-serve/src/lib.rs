@@ -12,6 +12,7 @@
 //! metadata only — verdict wording belongs to the host — and `report_only`
 //! metrics never feed a findings path.
 
+pub mod api;
 pub mod contract;
 pub mod metrics;
 pub mod report;

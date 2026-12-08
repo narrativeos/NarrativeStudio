@@ -20,3 +20,13 @@ thiserror = { workspace = true }
 sha2 = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
+studio-pipeline = { workspace = true }
+studio-storage = { workspace = true }
+studio-llm = { workspace = true }
+studio-report = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+duckdb = { workspace = true }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

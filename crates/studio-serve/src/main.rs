@@ -81,7 +81,22 @@ async fn main() {
         .route("/healthz", get(healthz))
         .route("/reference", get(reference))
         .route("/metrics", post(metrics_endpoint))
-        .route("/diff-report", post(diff_report_endpoint))
+        .route("/diff-report", post(diff_report_endpoint));
+
+    // 命令面（Web 端的后端）：数据库可用就挂上，不可用就警告后继续当
+    // 纯测量 sidecar——LangFixer 的集成不因它而断。桌面端开着时锁库，
+    // 命令面挂不上属正常（用 STUDIO_DB_PATH 另开一个库）。eprintln!
+    let app = match studio_serve::api::open_state() {
+        Ok(state) => {
+            eprintln!("命令面已挂载（库：{}）", state.db_path.display());
+            app.merge(studio_serve::api::routes().with_state(state))
+        }
+        Err(e) => {
+            eprintln!("命令面未挂载（仅测量 sidecar）：{e}");
+            app
+        }
+    };
+    let app = app
         // Documents, not requests per byte: give the text field room.
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024));
 
