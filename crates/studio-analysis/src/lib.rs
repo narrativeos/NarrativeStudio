@@ -44,8 +44,10 @@ mod timeline;
 mod voice;
 
 pub use ai_prompts::{
-    arc_ai_prompt, theme_ai_prompt, voice_ai_prompt, AI_PROMPT_VERSION, ARC_AI_PROMPT_VERSION,
-    THEME_AI_PROMPT_VERSION,
+    advice_ai_prompt, arc_ai_prompt, char_arc_ai_prompt, concerns_ai_prompt, conflict_ai_prompt,
+    plotline_ai_prompt, theme_ai_prompt, voice_ai_prompt, ADVICE_AI_PROMPT_VERSION,
+    ARC_AI_PROMPT_VERSION, AI_PROMPT_VERSION, CHAR_AI_PROMPT_VERSION, CONCERNS_AI_PROMPT_VERSION,
+    CONFLICT_AI_PROMPT_VERSION, PLOTLINE_AI_PROMPT_VERSION, THEME_AI_PROMPT_VERSION,
 };
 pub use assessment::{run_assessment, Assessment, DimensionScore, Recommendation};
 pub use checklist::{

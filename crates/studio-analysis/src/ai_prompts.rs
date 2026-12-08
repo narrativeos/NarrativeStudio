@@ -14,8 +14,12 @@
 
 use studio_core::document::DocumentData;
 
+use crate::assessment::Assessment;
+use crate::checklist::ReviewChecklist;
+use crate::conflict::ConflictStats;
 use crate::plot::PlotStats;
 use crate::structure::StructureStats;
+use crate::t1::T1Stats;
 use crate::text::visible_char_count;
 use crate::theme::ThemeStats;
 use crate::voice::{VoiceStats, MIN_CHARS_FOR_FINDINGS};
@@ -28,6 +32,12 @@ pub const AI_PROMPT_VERSION: &str = "voice-ai-v1";
 pub const ARC_AI_PROMPT_VERSION: &str = "arc-ai-v1";
 /// Version stamp for the 主题提取 prompt; text changes bump it.
 pub const THEME_AI_PROMPT_VERSION: &str = "theme-ai-v1";
+/// Version stamps for the five Deep-tier prompts; text changes bump them.
+pub const CHAR_AI_PROMPT_VERSION: &str = "char-ai-v1";
+pub const CONFLICT_AI_PROMPT_VERSION: &str = "conflict-ai-v1";
+pub const PLOTLINE_AI_PROMPT_VERSION: &str = "plot-ai-v1";
+pub const ADVICE_AI_PROMPT_VERSION: &str = "advice-ai-v1";
+pub const CONCERNS_AI_PROMPT_VERSION: &str = "concerns-ai-v1";
 
 /// Visible characters kept from each sampled paragraph, so three samples cost
 /// about 500 characters and the whole prompt stays near the 2K tokens the
@@ -446,6 +456,345 @@ fn join_or_none(items: &[String]) -> String {
     }
 }
 
+/// Deep 档的任务预算比 Quick 宽一档（~3—4K tokens），但截断纪律同一套。
+/// 超过这个数的人物 / 冲突家族 / 线索改列计数不列清单——与 checklist 对
+/// 例子的态度一致：点名最重的，其余数出来。
+const MAX_CHARACTERS: usize = 12;
+const MAX_TYPES: usize = 8;
+const MAX_PLOTLINES: usize = 12;
+/// 每条线索最多列几段阶段行；超出部分只报总数。
+const MAX_STAGES: usize = 12;
+
+/// The 角色弧线 prompt: how often each PERSON entity appeared, across what
+/// span, and with whom they share blocks — the 出场轨迹 T1 already counted,
+/// and nothing it did not.
+///
+/// Returns `None` when the document carries no PERSON entities at all: a
+/// text-only import has no character to trace, and the same absence already
+/// empties the statistical 角色面板.
+pub fn char_arc_ai_prompt(t1: &T1Stats, doc: &DocumentData) -> Option<String> {
+    if t1.characters.is_empty() {
+        return None;
+    }
+
+    let mut prompt = String::new();
+    prompt.push_str(
+        "你是角色弧线分析助手。下面是一部作品中人物（PERSON 实体）的出现测量数字和章节样本，\
+         请用 200—400 个汉字（一到两段连续中文）描述主要人物的出场轨迹。\n\n\
+         要求：\n\
+         - 只描述出场密度、出场跨度与同块同现关系，不评价好坏，不补写测量里没有的动机与关系；\n\
+         - 引用证据用【章节名】，章节名必须出自下方章节清单或其变体，不要自创；\n\
+         - 数字只能来自下面的测量，不要自己发明或换算。\n\n",
+    );
+
+    prompt.push_str(&format!("- 人物（PERSON 实体）共 {} 个\n", t1.characters.len()));
+    prompt.push_str("【人物】\n");
+    for c in t1.characters.iter().take(MAX_CHARACTERS) {
+        let co: Vec<String> = c
+            .top_cooccurrences
+            .iter()
+            .take(5)
+            .map(|(name, n)| format!("{name} ×{n}"))
+            .collect();
+        let co_text = if co.is_empty() { "无".to_string() } else { co.join("、") };
+        prompt.push_str(&format!(
+            "- {}：{} 次，覆盖 {}，{} → {}，同现：{}\n",
+            c.name,
+            c.mentions,
+            pct(c.span_ratio),
+            cite(&c.first_section),
+            cite(&c.last_section),
+            co_text,
+        ));
+    }
+    if t1.characters.len() > MAX_CHARACTERS {
+        prompt.push_str(&format!(
+            "- 其余 {} 个更次要的人物未列出\n",
+            t1.characters.len() - MAX_CHARACTERS
+        ));
+    }
+
+    push_chapter_digests(&mut prompt, doc);
+    Some(prompt)
+}
+
+fn conflict_kind_label(kind: &str) -> &str {
+    match kind {
+        "interpersonal" => "人际",
+        "internal" => "内心",
+        "societal" => "社会",
+        "survival" => "生存",
+        _ => "未知",
+    }
+}
+
+fn severity_label(severity: &str) -> &str {
+    match severity {
+        "high" => "高",
+        "medium" => "中",
+        "low" => "低",
+        _ => "未分级",
+    }
+}
+
+/// The 冲突 prompt: which families the conflict vocabulary belongs to, where
+/// the curve peaks, and where it goes quiet — the distribution the conflict
+/// pass already counted.
+///
+/// Returns `None` when not one hit was found: a text without a single piece
+/// of conflict vocabulary has no conflict to describe, and grading that
+/// silence either way is not this engine's job.
+pub fn conflict_ai_prompt(stats: &ConflictStats, doc: &DocumentData) -> Option<String> {
+    if stats.total_hits == 0 {
+        return None;
+    }
+
+    let mut prompt = String::new();
+    prompt.push_str(
+        "你是冲突分析助手。下面是一部作品的冲突词汇分布测量和章节样本，\
+         请用 200—400 个汉字（一到两段连续中文）描述这部作品的冲突类型分布、强度与分布位置。\n\n\
+         要求：\n\
+         - 只描述冲突在哪里密集在哪里稀疏、以哪些家族为主，不评价好坏，不补写测量里没有的情节；\n\
+         - 引用证据用【章节名】，章节名必须出自下方章节清单或其变体，不要自创；\n\
+         - 数字只能来自下面的测量，不要自己发明或换算。\n\n",
+    );
+
+    prompt.push_str(&format!(
+        "- 冲突词汇共 {} 处，每千字 {:.1} 处；引擎评级：{}；评分 {}\n",
+        stats.total_hits,
+        stats.density,
+        conflict_verdict_label(&stats.verdict),
+        match stats.conflict_score {
+            Some(s) => format!("{s:.0}"),
+            None => "无".to_string(),
+        },
+    ));
+    if !stats.types.is_empty() {
+        prompt.push_str("【冲突家族】\n");
+        for t in stats.types.iter().take(MAX_TYPES) {
+            let terms: Vec<String> = t
+                .top_terms
+                .iter()
+                .take(5)
+                .map(|(term, n)| format!("{term}×{n}"))
+                .collect();
+            let terms_text = if terms.is_empty() { "无".to_string() } else { terms.join("、") };
+            prompt.push_str(&format!(
+                "- {}：{} 处（占 {}，每千字 {:.1}）高频词：{}\n",
+                conflict_kind_label(&t.kind),
+                t.hits,
+                pct(t.share),
+                t.density,
+                terms_text,
+            ));
+        }
+    }
+    if !stats.peak_section.is_empty() && stats.peak_intensity > 0.0 {
+        prompt.push_str(&format!(
+            "- 峰值：{}（强度 {:.0}，位置 {}）\n",
+            cite(&stats.peak_section),
+            stats.peak_intensity,
+            pct(stats.peak_position),
+        ));
+    }
+    prompt.push_str(&format!(
+        "- 收尾（末三分之一平均强度）：{:.0}——build 起来的东西在结尾还立着吗；\
+         集中度：最忙一段占全部命中的 {}\n",
+        stats.tail_intensity,
+        pct(stats.concentration),
+    ));
+    if !stats.absent_runs.is_empty() {
+        prompt.push_str("【静区】（连续无冲突词汇的段）\n");
+        for a in &stats.absent_runs {
+            prompt.push_str(&format!(
+                "- {} → {}：连续 {} 段（共 {} 字）\n",
+                cite(&a.from_section),
+                cite(&a.to_section),
+                a.sections,
+                a.char_count,
+            ));
+        }
+    }
+
+    push_chapter_digests(&mut prompt, doc);
+    Some(prompt)
+}
+
+fn conflict_verdict_label(verdict: &str) -> &'static str {
+    match verdict {
+        "none" => "未发现冲突词汇",
+        "thin" => "稀薄",
+        "present" => "存在",
+        "heavy" => "浓重",
+        _ => "未知",
+    }
+}
+
+/// The 情节线 prompt: each thread with its stages, gaps and shape — the
+/// 主线与支线 the plot pass already extracted, stage by stage this time
+/// rather than as turning points (the 叙事弧线 task's angle).
+///
+/// Same gate as the arc prompt: unreadable import or no threads, nothing to
+/// reconstruct.
+pub fn plotline_ai_prompt(plot: &PlotStats, doc: &DocumentData) -> Option<String> {
+    if !plot.readable || plot.plotlines.is_empty() {
+        return None;
+    }
+
+    let mut prompt = String::new();
+    prompt.push_str(
+        "你是情节线提取助手。下面是一部作品的线索测量（含逐章阶段）和章节样本，\
+         请用 200—400 个汉字（一到两段连续中文）描述这部作品的主线与支线及其推进。\n\n\
+         要求：\n\
+         - 只描述线索的阶段、空窗与形状，不评价好坏，不补写测量里没有的剧情；\n\
+         - 引用证据用【章节名】，章节名必须出自下方章节清单或其变体，不要自创；\n\
+         - 数字只能来自下面的测量，不要自己发明或换算。\n\n",
+    );
+
+    prompt.push_str(&format!(
+        "- 线索总数 {} 条；主线：{}；支线：{}；完整度 {:.0}\n",
+        plot.thread_count,
+        join_or_none(&plot.main_plotlines),
+        join_or_none(&plot.sub_plotlines),
+        plot.coherence_score,
+    ));
+    prompt.push_str("【线索】\n");
+    for p in plot.plotlines.iter().take(MAX_PLOTLINES) {
+        let main = if p.is_main { "主线" } else { "支线" };
+        prompt.push_str(&format!(
+            "- {}（{}，{}，{}）：{} 次，覆盖 {}，{} → {}，最长空窗 {} 段\n",
+            p.subject,
+            p.kind,
+            main,
+            p.shape,
+            p.mentions,
+            pct(p.coverage),
+            cite(&p.first_section),
+            cite(&p.last_section),
+            p.longest_gap,
+        ));
+        if !p.stages.is_empty() {
+            let stages: Vec<String> = p
+                .stages
+                .iter()
+                .take(MAX_STAGES)
+                .map(|s| format!("{}×{}", s.section.trim(), s.mentions))
+                .collect();
+            let rest = p.stages.len().saturating_sub(MAX_STAGES);
+            prompt.push_str(&format!(
+                "  阶段：{}{}\n",
+                stages.join("、"),
+                if rest > 0 {
+                    format!("……（其余 {rest} 段未列）")
+                } else {
+                    String::new()
+                },
+            ));
+        }
+    }
+    if plot.plotlines.len() > MAX_PLOTLINES {
+        prompt.push_str(&format!(
+            "- 其余 {} 条更次要的线索未列出\n",
+            plot.plotlines.len() - MAX_PLOTLINES
+        ));
+    }
+
+    push_chapter_digests(&mut prompt, doc);
+    Some(prompt)
+}
+
+/// The 关键建议 prompt: dimension scores, rule-engine recommendations and the
+/// 待确认清单 roll-up — the T0/T1 摘要 the advice task is asked to rank.
+///
+/// No chapter digest: advice points at dimensions and counts, not places, so
+/// the digest would only spend tokens. Returns `None` when no dimension was
+/// scored at all — nothing to rank.
+pub fn advice_ai_prompt(assessment: &Assessment, checklist: &ReviewChecklist) -> Option<String> {
+    if assessment.dimensions.is_empty() {
+        return None;
+    }
+
+    let mut prompt = String::new();
+    prompt.push_str(
+        "你是手稿顾问助手。下面是一部作品 T0/T1 统计分析的维度分数、规则引擎建议\
+         与待确认清单汇总，请用 200—400 个汉字给出 3—5 条按优先级排序的建议。\n\n\
+         要求：\n\
+         - 建议只能基于下面的分数、建议项与待确认项，不发明新问题，不评价作者本人；\n\
+         - 每条建议注明对应哪个维度或哪类待确认项；\n\
+         - 「需要确认」不是「有错」：措辞是建议而非判决；\n\
+         - 数字只能来自下面的测量，不要自己发明或换算。\n\n",
+    );
+
+    prompt.push_str(&format!("- 统计概览均值：{:.0}（五个维度的等权均值）\n", assessment.overall));
+    prompt.push_str("【维度分数】\n");
+    for d in &assessment.dimensions {
+        prompt.push_str(&format!("- {} {:.0} 分 — {}\n", d.label, d.score, d.detail));
+    }
+    if !assessment.recommendations.is_empty() {
+        prompt.push_str("【规则引擎建议】\n");
+        for r in &assessment.recommendations {
+            prompt.push_str(&format!(
+                "- {}优先 / {}：{} — {}\n",
+                severity_label(&r.severity),
+                r.dimension,
+                r.title,
+                r.detail,
+            ));
+        }
+    }
+    if checklist.is_empty() {
+        prompt.push_str("【待确认清单】这一次是空的：没有规则拿到可指认的数字。\n");
+    } else {
+        prompt.push_str(&format!("【待确认清单】（共 {} 项）\n", checklist.items.len()));
+        for it in &checklist.items {
+            prompt.push_str(&format!(
+                "- [{} / {}] {}：{}\n",
+                severity_label(&it.severity),
+                it.group,
+                it.label,
+                it.detail,
+            ));
+        }
+    }
+
+    Some(prompt)
+}
+
+/// The 关注点 prompt: the 待确认清单 the anomaly rules raised — each item's
+/// number, group and severity — plus the chapter digest for citation.
+///
+/// Returns `None` when the checklist came back empty: the rules had no number
+/// to point at, and an LLM asked to name concerns from silence only invents.
+pub fn concerns_ai_prompt(checklist: &ReviewChecklist, doc: &DocumentData) -> Option<String> {
+    if checklist.is_empty() {
+        return None;
+    }
+
+    let mut prompt = String::new();
+    prompt.push_str(
+        "你是关注点生成助手。下面是规则引擎按异常检测挑出的待确认清单和章节样本，\
+         请用 200—400 个汉字描述这部作品最值得作者确认的问题与它们的位置。\n\n\
+         要求：\n\
+         - 只覆盖下面的清单项，不发明新问题；「需要确认」不是「有错」，按严重度排序措辞；\n\
+         - 引用证据用【章节名】，章节名必须出自下方章节清单或其变体，不要自创；\n\
+         - 数字只能来自每项 detail 里给出的测量，不要自己发明或换算。\n\n",
+    );
+
+    prompt.push_str("【待确认清单】\n");
+    for it in &checklist.items {
+        prompt.push_str(&format!(
+            "- [{} / {}] {}：{}\n",
+            severity_label(&it.severity),
+            it.group,
+            it.label,
+            it.detail,
+        ));
+    }
+
+    push_chapter_digests(&mut prompt, doc);
+    Some(prompt)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -741,5 +1090,194 @@ mod tests {
             readable: true,
             note: String::new(),
         }
+    }
+
+    // ---- Deep 档五个任务的门与内容 ----
+
+    fn t1_base() -> crate::t1::T1Stats {
+        crate::t1::T1Stats {
+            sections: vec![],
+            section_count: 9,
+            title_blocks: 0,
+            paragraph_blocks: 9,
+            list_blocks: 0,
+            block_type_distribution: vec![],
+            longest_section: None,
+            shortest_section: None,
+            characters: vec![],
+            arc: crate::t1::NarrativeArc {
+                points: vec![],
+                shape: "steady".into(),
+            },
+            entity_cooccurrences: vec![],
+        }
+    }
+
+    fn empty_checklist() -> crate::checklist::ReviewChecklist {
+        crate::checklist::ReviewChecklist {
+            items: vec![],
+            groups: vec![("结构".into(), 0)],
+        }
+    }
+
+    #[test]
+    fn a_text_without_persons_stays_silent_like_t1() {
+        let doc = doc_of(&paragraphs(20, 60, '字'));
+        let t1 = crate::t1::run_t1_analysis(&doc).unwrap();
+        assert!(t1.characters.is_empty(), "precondition: no PERSON entities");
+        assert!(char_arc_ai_prompt(&t1, &doc).is_none());
+    }
+
+    #[test]
+    fn a_char_prompt_lists_profiles_with_citable_sections() {
+        let mut t1 = t1_base();
+        t1.characters = vec![crate::t1::CharacterProfile {
+            name: "林冲".into(),
+            mentions: 42,
+            first_section: "第一章".into(),
+            last_section: "第九章".into(),
+            span_ratio: 0.38,
+            top_cooccurrences: vec![("鲁智深".into(), 7)],
+        }];
+        let doc = doc_of(&paragraphs(9, 60, '字'));
+        let first = char_arc_ai_prompt(&t1, &doc).unwrap();
+        let prompt = char_arc_ai_prompt(&t1, &doc).unwrap();
+        assert_eq!(first, prompt, "the prompt must be a pure function of input");
+        assert!(prompt.contains("林冲"));
+        assert!(prompt.contains("【第一章】"));
+        assert!(prompt.contains("鲁智深 ×7"));
+        assert!(prompt.contains("【章节清单】"));
+    }
+
+    #[test]
+    fn a_conflict_free_text_says_nothing() {
+        let doc = doc_of(&paragraphs(12, 60, '字'));
+        let stats = crate::conflict::run_conflict_analysis(&doc).unwrap();
+        assert_eq!(stats.total_hits, 0, "precondition: no conflict vocabulary");
+        assert!(conflict_ai_prompt(&stats, &doc).is_none());
+    }
+
+    #[test]
+    fn a_conflict_prompt_carries_families_peaks_and_chapters() {
+        let mut parts = paragraphs(9, 60, '字');
+        parts.push(
+            "他们争吵着扑向对方，冲突在雨夜里到达顶点，追杀与复仇纠缠不清。".to_string(),
+        );
+        let doc = doc_of(&parts);
+        let stats = crate::conflict::run_conflict_analysis(&doc).unwrap();
+        assert!(stats.total_hits > 0);
+        let prompt = conflict_ai_prompt(&stats, &doc).unwrap();
+        assert!(prompt.contains("【测量】") || prompt.contains("冲突词汇共"));
+        assert!(prompt.contains("冲突家族") || prompt.contains("人际"));
+        assert!(prompt.contains("【章节清单】"));
+    }
+
+    #[test]
+    fn a_plotline_prompt_lists_threads_with_their_stages() {
+        let mut p = plotline("信", 12, "第一章", "第九章", "sustained");
+        p.stages = vec![
+            crate::plot::PlotlineStage {
+                section: "第一章".into(),
+                mentions: 3,
+                gap_before: 0,
+            },
+            crate::plot::PlotlineStage {
+                section: "第五章".into(),
+                mentions: 5,
+                gap_before: 3,
+            },
+        ];
+        let plot = PlotStats {
+            plotlines: vec![p],
+            thread_count: 1,
+            main_plotlines: vec!["信".into()],
+            sub_plotlines: vec![],
+            turning_points: vec![],
+            unresolved_threads: vec![],
+            late_arrivals: vec![],
+            coherence_score: 80.0,
+            section_count: 9,
+            readable: true,
+            note: String::new(),
+        };
+        let doc = doc_of(&paragraphs(9, 60, '字'));
+        let prompt = plotline_ai_prompt(&plot, &doc).unwrap();
+        assert!(prompt.contains("【线索】"));
+        assert!(prompt.contains("第一章×3"));
+        assert!(prompt.contains("第五章×5"));
+        assert!(prompt.contains("主线"));
+        assert!(prompt.contains("【章节清单】"));
+    }
+
+    #[test]
+    fn advice_needs_a_dimension_to_point_at() {
+        let a = crate::assessment::Assessment {
+            overall: 0.0,
+            dimensions: vec![],
+            recommendations: vec![],
+        };
+        assert!(advice_ai_prompt(&a, &empty_checklist()).is_none());
+    }
+
+    #[test]
+    fn an_advice_prompt_lists_scores_recommendations_and_the_checklist() {
+        let a = crate::assessment::Assessment {
+            overall: 58.0,
+            dimensions: vec![crate::assessment::DimensionScore {
+                key: "readability".into(),
+                label: "可读性".into(),
+                score: 54.0,
+                detail: "等级「偏难读」".into(),
+            }],
+            recommendations: vec![crate::assessment::Recommendation {
+                severity: "high".into(),
+                dimension: "readability".into(),
+                title: "可读性偏低".into(),
+                detail: "拆分长句".into(),
+            }],
+        };
+        let checklist = crate::checklist::ReviewChecklist {
+            items: vec![crate::checklist::ChecklistItem {
+                id: "long_section".into(),
+                group: "结构".into(),
+                label: "长段落未分节".into(),
+                detail: "12 段超过 3000 字".into(),
+                severity: "high".into(),
+            }],
+            groups: vec![("结构".into(), 1)],
+        };
+        let prompt = advice_ai_prompt(&a, &checklist).unwrap();
+        assert!(prompt.contains("可读性 54 分"));
+        assert!(prompt.contains("拆分长句"));
+        assert!(prompt.contains("长段落未分节"));
+        assert!(
+            !prompt.contains("【章节清单】"),
+            "advice points at dimensions, not places"
+        );
+    }
+
+    #[test]
+    fn an_empty_checklist_has_no_concerns_to_name() {
+        let doc = doc_of(&paragraphs(9, 60, '字'));
+        assert!(concerns_ai_prompt(&empty_checklist(), &doc).is_none());
+    }
+
+    #[test]
+    fn a_concerns_prompt_lists_items_with_chapters() {
+        let checklist = crate::checklist::ReviewChecklist {
+            items: vec![crate::checklist::ChecklistItem {
+                id: "long_section".into(),
+                group: "结构".into(),
+                label: "长段落未分节".into(),
+                detail: "12 段超过 3000 字".into(),
+                severity: "high".into(),
+            }],
+            groups: vec![("结构".into(), 1)],
+        };
+        let doc = doc_of(&paragraphs(9, 60, '字'));
+        let prompt = concerns_ai_prompt(&checklist, &doc).unwrap();
+        assert!(prompt.contains("长段落未分节"));
+        assert!(prompt.contains("12 段"));
+        assert!(prompt.contains("【章节清单】"));
     }
 }
