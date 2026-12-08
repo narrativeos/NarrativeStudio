@@ -2,19 +2,31 @@
 
 ## 三种跑法
 
-**桌面端（主形态）**：`scripts/dev.sh`（开发）或安装包。DuckDB 在
+**桌面端（主形态，命令面内置）**：`scripts/dev.sh`（开发）或安装包。
+桌面进程自己挂 4808（R0 共存）：浏览器打开 4808 就能用 Web 面，
+桌面开着也一样。DuckDB 在
 `~/Library/Application Support/com.narrativeos.studio/`（macOS）。
 
-**API + Web 同进程**：
+**API + Web 同进程（不开桌面）**：
 
 ```bash
-cargo run -p studio-sidecar          # 本机：与桌面端同库，桌面开着就降级
+cargo run -p studio-sidecar          # 本机：与桌面端同库，桌面开着会锁库降级
 docker build -f deploy/Dockerfile . && docker run -p 4808:4808 -v studio-data:/data <image>
 ```
 
 Web 面 = 同一进程的静态托管。部署前先在仓库根目录 `pnpm --dir crates/studio-app build` 生成 dist（镜像里已 COPY）。
 
 **纯测量 sidecar**（LangFixer 集成）：上面任意跑法在数据库不可达时的降级形态，测量面永远可用。
+
+## 三面联测清单（发版前过一遍）
+
+同一项目同一库，三张面读到的必须是同一份：
+
+1. 桌面端生成八维（或确认缓存已在）
+2. 桌面开着 → 浏览器 4808 → 分析页显示同一批描述（同 model 同时间戳）
+3. API 导出报告与桌面导出逐字节一致（`cmp` 两个 Markdown 文件）
+4. 关掉桌面 → `cargo run -p studio-sidecar` → 同样的请求仍然通（同库）
+5. 桌面重开 → 4808 恢复（共存挂载），无双重打开报错
 
 ## 端口与地址
 
