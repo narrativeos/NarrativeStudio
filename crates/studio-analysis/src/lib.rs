@@ -20,6 +20,7 @@
 
 pub use studio_core::error::Result;
 
+mod ai_prompts;
 mod assessment;
 mod calendar;
 mod checklist;
@@ -42,6 +43,10 @@ mod theme;
 mod timeline;
 mod voice;
 
+pub use ai_prompts::{
+    arc_ai_prompt, theme_ai_prompt, voice_ai_prompt, AI_PROMPT_VERSION, ARC_AI_PROMPT_VERSION,
+    THEME_AI_PROMPT_VERSION,
+};
 pub use assessment::{run_assessment, Assessment, DimensionScore, Recommendation};
 pub use checklist::{
     run_review_checklist, ChecklistItem, ChecklistSource, ReviewChecklist, CHECKLIST_GROUPS,

@@ -33,7 +33,9 @@ use crate::Result;
 
 /// Below this many visible characters the habits say nothing yet: one page can
 /// hold any style, and the numbers have not had room to settle.
-const MIN_CHARS_FOR_FINDINGS: u64 = 600;
+/// The same gate holds back the AI prompt builder — a text too short to name a
+/// habit is too short to describe in prose.
+pub(crate) const MIN_CHARS_FOR_FINDINGS: u64 = 600;
 /// How many findings are reported, in the order they are checked.
 const MAX_ISSUES: usize = 10;
 
