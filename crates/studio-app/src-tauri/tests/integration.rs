@@ -899,6 +899,7 @@ fn test_report_generation_and_export() {
         structure: &structure,
         timeline: &timeline,
         voice: &voice,
+        ai: vec![],
         checklist: &checklist,
         assessment: &assessment,
     });
@@ -1454,6 +1455,7 @@ fn test_plaintext_import_reads_what_text_can_answer() {
         structure: &structure,
         timeline: &timeline,
         voice: &voice,
+        ai: vec![],
         checklist: &checklist,
         assessment: &run_assessment(&t0, &t1),
     });

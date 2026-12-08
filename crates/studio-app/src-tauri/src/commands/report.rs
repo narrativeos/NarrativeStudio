@@ -4,7 +4,7 @@
 use serde::Serialize;
 use studio_report::{
     render_compare_markdown, render_html, render_knowsphere, render_markdown, render_pdf,
-    CompareInput, CompareProject, CurvePoint, KnowsphereInput, ReportInput,
+    AiTaskReport, CompareInput, CompareProject, CurvePoint, KnowsphereInput, ReportInput,
 };
 use studio_storage::{
     entity_stats_for_project, get_report, mark_exported, save_report, StoredReport,
@@ -12,6 +12,7 @@ use studio_storage::{
 use tauri::State;
 use uuid::Uuid;
 
+use crate::commands::ai::{cached_ai_bundle, cached_voice_text};
 use crate::commands::analyze::analyze_project_inner;
 use crate::AppState;
 
@@ -25,6 +26,50 @@ pub struct ReportMeta {
     pub created_at: String,
     pub markdown: String,
     pub exported_path: Option<String>,
+}
+
+/// The cached AI verdicts as report rows. Only tasks with something to say
+/// produce a row: an Error verdict is omitted (its message may name the
+/// endpoint) and the section falls back to 「未生成」, so a report never
+/// blames the user for an endpoint failure and never leaks configuration.
+fn ai_report_tasks(bundle: &crate::commands::ai::AiAnalysis) -> Vec<AiTaskReport> {
+    use crate::commands::ai::AiTask;
+    let tasks = [
+        ("文风描述", &bundle.voice_ai),
+        ("叙事弧线", &bundle.arc_ai),
+        ("主题提取", &bundle.theme_ai),
+    ];
+    let mut out = Vec::with_capacity(3);
+    for (name, task) in tasks {
+        let Some(task) = task.as_ref() else { continue };
+        let row = match task {
+            AiTask::Ok {
+                text,
+                model,
+                prompt_version,
+                generated_at,
+            } => AiTaskReport {
+                name: name.to_string(),
+                text: Some(text.clone()),
+                attribution: Some(format!("{model} · {generated_at} · {prompt_version}")),
+                reason: None,
+            },
+            AiTask::Skipped { reason } => AiTaskReport {
+                name: name.to_string(),
+                text: None,
+                attribution: None,
+                reason: Some(reason.clone()),
+            },
+            AiTask::Error { .. } => AiTaskReport {
+                name: name.to_string(),
+                text: None,
+                attribution: None,
+                reason: None,
+            },
+        };
+        out.push(row);
+    }
+    out
 }
 
 /// Build the Markdown report for a project and store it.
@@ -43,6 +88,12 @@ pub(crate) async fn report_generate(
 
     let title = format!("{} 分析报告", analysis.name);
     let created_at = chrono::Utc::now();
+    // AI rows ride the cache only, read under one short lock; the analysis
+    // above already released the connection, so this cannot deadlock against it.
+    let ai = {
+        let storage = state.storage.lock().map_err(|e| e.to_string())?;
+        ai_report_tasks(&cached_ai_bundle(&storage.conn, pid)?)
+    };
     let markdown = render_markdown(&ReportInput {
         project_name: &analysis.name,
         generated_at: created_at,
@@ -59,6 +110,7 @@ pub(crate) async fn report_generate(
         structure: &analysis.structure,
         timeline: &analysis.timeline,
         voice: &analysis.voice,
+        ai,
         checklist: &analysis.checklist,
         assessment: &analysis.assessment,
     });
@@ -252,10 +304,14 @@ pub(crate) async fn compare_report_generate(
     project_ids: Vec<String>,
 ) -> Result<CompareReportMeta, String> {
     let mut analyses = Vec::new();
+    let mut pids = Vec::new();
     let mut failed = Vec::new();
     for id in &project_ids {
         match analyze_project_inner(&state, id, false) {
-            Ok((analysis, _)) => analyses.push(analysis),
+            Ok((analysis, _)) => {
+                pids.push(Uuid::parse_str(id).map_err(|e| e.to_string())?);
+                analyses.push(analysis);
+            }
             Err(e) => failed.push(format!("{id}：{e}")),
         }
     }
@@ -263,7 +319,16 @@ pub(crate) async fn compare_report_generate(
         return Err("至少需要两个项目分析成功才能生成对比报告".into());
     }
     let generated_at = chrono::Utc::now();
-    let projects: Vec<_> = analyses.iter().map(compare_entry).collect();
+    let mut projects: Vec<_> = analyses.iter().map(compare_entry).collect();
+    // The 文风描述s ride along under one lock: cache-read only — a comparison
+    // never puts text on the wire. A book that never generated one stays None
+    // and prints 未生成 in the file, matching what the Compare page shows.
+    {
+        let storage = state.storage.lock().map_err(|e| e.to_string())?;
+        for (pid, project) in pids.iter().zip(projects.iter_mut()) {
+            project.voice_ai = cached_voice_text(&storage.conn, *pid)?;
+        }
+    }
     let markdown = render_compare_markdown(&CompareInput {
         generated_at,
         projects,
@@ -387,6 +452,9 @@ fn compare_entry(a: &crate::commands::analyze::ProjectAnalysis) -> CompareProjec
             .collect(),
         top_words: a.t0.top_words.clone(),
         top_punctuation: a.t0.top_punctuation.clone(),
+        // Filled by compare_report_generate from the AI cache, never here:
+        // the description lives outside the statistical analysis on purpose.
+        voice_ai: None,
     }
 }
 

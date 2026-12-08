@@ -34,6 +34,25 @@ pub struct ReportInput<'a> {
     pub voice: &'a VoiceStats,
     pub checklist: &'a ReviewChecklist,
     pub assessment: &'a Assessment,
+    /// The Quick-tier 描述s read from cache, in 文风/弧线/主题 order. Owned
+    /// because they are assembled from the cache rows, not borrowed from an
+    /// analysis: the statistical bundle never carries them. Empty when this
+    /// book generated nothing — then the AI section is omitted entirely and
+    /// the report stays byte-identical to a statistical one.
+    pub ai: Vec<AiTaskReport>,
+}
+
+/// One Quick-tier task as the report prints it: a description, never a
+/// measurement — the renderer labels it and nothing here feeds a score.
+#[derive(Debug, Clone)]
+pub struct AiTaskReport {
+    pub name: String,
+    /// The generated text; None for a skipped or never-generated task.
+    pub text: Option<String>,
+    /// `model · time · prompt_version`, printed under the text.
+    pub attribution: Option<String>,
+    /// For a skipped task: the gate's 未生成 reason.
+    pub reason: Option<String>,
 }
 
 /// Long lists are cut off so the document stays readable; the count of what was
@@ -61,6 +80,12 @@ pub fn render_markdown(input: &ReportInput) -> String {
     write_story_structure(&mut out, input.structure);
     write_timeline(&mut out, input.timeline);
     write_voice(&mut out, input.voice);
+    // The AI 描述s sit between the voice description and the checklist: they
+    // describe the manuscript and add no to-do, and with nothing generated
+    // this call changes nothing at all.
+    if !input.ai.is_empty() {
+        write_ai(&mut out, &input.ai);
+    }
     write_checklist(&mut out, input.checklist);
     write_footer(&mut out);
     out
@@ -1669,6 +1694,31 @@ fn write_voice(out: &mut String, voice: &VoiceStats) {
     out.push_str(&voice_limits(voice));
 }
 
+/// The AI section: the 铁律 in the file's own words — heading labelled 非测量,
+/// a line saying it feeds neither score nor checklist. Only tasks with
+/// something to say are listed; a skipped task prints 未生成 with the gate's
+/// reason so the file says why it stayed quiet.
+fn write_ai(out: &mut String, tasks: &[AiTaskReport]) {
+    out.push_str("## AI 描述（AI 生成，非测量）\n\n");
+    out.push_str("> 以下为 AI 读稿生成的描述，不参与评分与清单。\n\n");
+    for t in tasks {
+        out.push_str(&format!("### {}\n\n", t.name));
+        match (&t.text, &t.reason) {
+            (Some(text), _) => {
+                out.push_str(text.trim());
+                out.push_str("\n\n");
+                if let Some(at) = &t.attribution {
+                    out.push_str(&format!("_{at}_\n\n"));
+                }
+            }
+            (None, Some(reason)) => {
+                out.push_str(&format!("未生成：{reason}\n\n"));
+            }
+            (None, None) => out.push_str("未生成\n\n"),
+        }
+    }
+}
+
 /// 最终审查清单 — the last section, because it is what is left to do.
 ///
 /// Every line repeats a number another section already printed, phrased as a
@@ -2458,6 +2508,7 @@ mod tests {
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "测试项目",
             generated_at: at(),
             t0: &t0,
@@ -2497,6 +2548,7 @@ mod tests {
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "测试项目",
             generated_at: at(),
             t0: &t0,
@@ -2733,6 +2785,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -2820,6 +2873,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -2868,6 +2922,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -2930,6 +2985,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -2993,6 +3049,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -3080,6 +3137,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -3162,6 +3220,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -3260,6 +3319,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -3313,6 +3373,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -3395,6 +3456,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -3445,6 +3507,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -3555,6 +3618,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let input = ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -3695,6 +3759,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let md = render_markdown(&ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -3821,6 +3886,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let cliche = empty_cliche();
         let assessment = clean_assessment();
         let md = render_markdown(&ReportInput {
+            ai: vec![],
             project_name: "测试项目",
             generated_at: at(),
             t0: &t0,
@@ -3885,6 +3951,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let structure = empty_structure();
         let timeline = empty_timeline();
         let md = render_markdown(&ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -4010,6 +4077,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         ];
 
         let md = render_markdown(&ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -4064,6 +4132,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let timeline = empty_timeline();
 
         let md = render_markdown(&ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -4216,6 +4285,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let explicit = empty_explicit();
         let a = clean_assessment();
         render_markdown(&ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -4250,6 +4320,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let explicit = empty_explicit();
         let a = clean_assessment();
         render_markdown(&ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -4556,6 +4627,7 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         let explicit = empty_explicit();
         let a = clean_assessment();
         render_markdown(&ReportInput {
+            ai: vec![],
             project_name: "P",
             generated_at: at(),
             t0: &t0,
@@ -4632,5 +4704,88 @@ _本报告由 NarrativeStudio 基于导入的分析结果自动生成。_
         assert!(md.contains("共 0 项"));
         assert!(md.contains("不说明稿子已经好"));
         assert!(!md.contains("- [ ]"));
+    }
+
+    fn ai_input(ai: Vec<AiTaskReport>) -> String {
+        let (t0, t1, plot, pacing, conflict, theme, setting, cliche, a) = (
+            empty_t0(),
+            empty_t1(),
+            empty_plot(),
+            empty_pacing(),
+            empty_conflict(),
+            empty_theme(),
+            empty_setting(),
+            empty_cliche(),
+            clean_assessment(),
+        );
+        let dialogue = empty_dialogue();
+        let explicit = empty_explicit();
+        let structure = empty_structure();
+        let timeline = empty_timeline();
+        render_markdown(&ReportInput {
+            project_name: "测试项目",
+            generated_at: at(),
+            t0: &t0,
+            t1: &t1,
+            plot: &plot,
+            pacing: &pacing,
+            conflict: &conflict,
+            theme: &theme,
+            setting: &setting,
+            cliche: &cliche,
+            dialogue: &dialogue,
+            explicit: &explicit,
+            structure: &structure,
+            timeline: &timeline,
+            voice: &VoiceStats::default(),
+            ai,
+            checklist: &ReviewChecklist::default(),
+            assessment: &a,
+        })
+    }
+
+    #[test]
+    fn test_ai_section_labels_text_and_attribution() {
+        let md = ai_input(vec![AiTaskReport {
+            name: "文风描述".into(),
+            text: Some("这本书偏爱短句与密集对话。".into()),
+            attribution: Some("某端点 · 2026-11-29 · t2-ai-v1".into()),
+            reason: None,
+        }]);
+        assert!(md.contains("## AI 描述（AI 生成，非测量）"));
+        assert!(md.contains("以下为 AI 读稿生成的描述，不参与评分与清单。"));
+        assert!(md.contains("### 文风描述"));
+        assert!(md.contains("这本书偏爱短句与密集对话。"));
+        assert!(md.contains("_某端点 · 2026-11-29 · t2-ai-v1_"));
+        // The section sits before the checklist: 清单 stays the last section.
+        assert!(md.find("## AI 描述").unwrap() < md.find("## 最终审查清单").unwrap());
+    }
+
+    #[test]
+    fn test_ai_skipped_task_says_why_it_stayed_quiet() {
+        let md = ai_input(vec![AiTaskReport {
+            name: "叙事弧线".into(),
+            text: None,
+            attribution: None,
+            reason: Some("读不出可追踪的线索与转折。".into()),
+        }]);
+        assert!(md.contains("### 叙事弧线"));
+        assert!(md.contains("未生成：读不出可追踪的线索与转折。"));
+    }
+
+    #[test]
+    fn test_no_ai_tasks_omit_the_section_entirely() {
+        let with = ai_input(vec![AiTaskReport {
+            name: "主题提取".into(),
+            text: None,
+            attribution: None,
+            reason: None,
+        }]);
+        let without = ai_input(vec![]);
+        assert!(with.contains("## AI 描述"));
+        // Byte-identical to a statistical report when nothing was generated:
+        // the section is omitted, not emptied.
+        assert!(!without.contains("AI 描述"));
+        assert!(!without.contains("未生成"));
     }
 }

@@ -82,6 +82,10 @@ pub struct CompareProject<'a> {
     pub dialogue_curve: Vec<CurvePoint>,
     pub conflict_curve: Vec<CurvePoint>,
     pub overall: f64,
+    /// The generated 文风描述 of this book, for the side-by-side section: a
+    /// description, never a measurement, and cache-read only — a comparison
+    /// never asks a model anything. `None` renders as 未生成.
+    pub voice_ai: Option<String>,
     /// `(key, label, score)` — keys align one project's dimensions to the
     /// first project's axes, the same way the overlaid radar aligns them.
     pub dimensions: Vec<(String, String, f64)>,
@@ -147,6 +151,7 @@ pub fn render_compare_markdown(input: &CompareInput) -> String {
         |p| &p.conflict_curve,
         |v| format!("{:.0}", v),
     );
+    write_voice_ai(&mut out, &input.projects);
     write_union(
         &mut out,
         "高频词",
@@ -574,6 +579,22 @@ fn write_structure(out: &mut String, projects: &[CompareProject]) {
 /// weighted mean of the segments whose midpoint falls in that decile — the
 /// same placement the page's `normalizeCurve` gives the overlay. A decile no
 /// segment lands in prints “—”: no content there, not a reading of zero.
+/// The 文风描述s side by side, in the order the projects are listed. AI text
+/// is a description, never a measurement: the section is labelled, no score in
+/// this file reads it, and a book that never generated one prints 未生成 rather
+/// than being dropped — the comparison reads caches only and never asks a model.
+fn write_voice_ai(out: &mut String, projects: &[CompareProject]) {
+    out.push_str("## AI 文风描述（AI 生成，非测量）\n\n");
+    out.push_str("> 以下为 AI 读稿生成的描述，不参与评分与清单。\n\n");
+    for p in projects {
+        out.push_str(&format!("### {}\n\n", p.name));
+        match &p.voice_ai {
+            Some(text) => out.push_str(&format!("{}\n\n", text.trim())),
+            None => out.push_str("未生成\n\n"),
+        }
+    }
+}
+
 fn write_curve<'a>(
     out: &mut String,
     title: &str,
@@ -756,6 +777,7 @@ mod tests {
             dimensions: vec![("conflict".into(), "冲突".into(), 70.0)],
             top_words: vec![("的".into(), 7916), ("出版".into(), 6207)],
             top_punctuation: vec![("，".into(), 8428)],
+            voice_ai: None,
         }
     }
 
