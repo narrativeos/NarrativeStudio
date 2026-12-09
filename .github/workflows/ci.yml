@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # 镜像不进 PR 门（从零编 DuckDB 一次 20 分钟）：每周一 UTC 03:00 出一次，
+  # 发版前也可手动 dispatch 补一次。
+  schedule:
+    - cron: "0 3 * * 1"
 
 # Keep exactly one toolchain install per job; the checks are cheap and ordered
 # from fastest-failing to slowest so a broken tree fails in under a minute.
@@ -38,6 +42,23 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+
+      # 真端口冒烟：oneshot 测的是路由表，这一步测的是「服务真的站得起来」。
+      - name: Sidecar 冒烟（真端口 + healthz + 命令面）
+        run: |
+          cargo build -p studio-serve --bin studio-sidecar
+          STUDIO_SIDECAR_PORT=4899 ./target/debug/studio-sidecar &
+          pid=$!
+          ok=0
+          for _ in $(seq 1 30); do
+            sleep 2
+            if curl -sf http://127.0.0.1:4899/healthz >/dev/null 2>&1; then
+              curl -sf http://127.0.0.1:4899/api/projects >/dev/null && ok=1
+              break
+            fi
+          done
+          kill $pid 2>/dev/null || true
+          [ "$ok" = 1 ]
 
   frontend:
     name: Frontend (typecheck / lint / test / build)
@@ -80,4 +101,36 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@v2
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter studio-app exec tauri build
+      # 发布链一条过：脚本是唯一入口，CI 与人按的是同一个按钮。
+      - run: scripts/release.sh
+
+  # 镜像门：每周 / 手动。构建上下文是仓库根，dist 要在 build 之前就位。
+  docker:
+    name: Docker 镜像（每周一 / 手动）
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: [rust, frontend]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Web 面构建（镜像里要 COPY dist）
+        run: pnpm install --frozen-lockfile && pnpm build
+        working-directory: crates/studio-app
+      - name: 镜像构建
+        run: docker build -f deploy/Dockerfile -t narrative-studio:ci .
+      - name: 镜像里 healthz 真答一次
+        run: |
+          docker run -d --rm -p 4808:4808 -e STUDIO_DB_PATH=/data/t.duckdb \
+            --name ns narrative-studio:ci
+          for _ in $(seq 1 30); do
+            sleep 2
+            curl -sf http://127.0.0.1:4808/healthz >/dev/null && exit 0
+          done
+          docker logs ns
+          exit 1

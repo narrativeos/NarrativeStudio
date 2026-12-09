@@ -97,3 +97,10 @@ U1 路由 ✅（lib/router.ts 手写 hash 路由 + 9 项测试；深链接/刷�
 - App.tsx：探测期骨架（解释页不再一闪）、离线常驻横幅 + 5 秒重连轮询（戳通自动恢复并读回列表）、标题跟随路由
 - 真浏览器验收：项目页标题点名书稿 ✓；拔服务点项目 → 横幅响 ✓；重启 → 横幅退、页面在 ✓
 - 18 文件 / 220 测绿；U1–U5 全数收口，plan-ui 完卷
+
+## R6 CI 门补全（收口 2026-12-09）
+- ci.yml：rust 门尾补 sidecar 冒烟（真端口 4899 + healthz + 命令面）——oneshot 测路由表，冒烟测「服务真站得起来」；本地预演 ok=1
+- ci.yml：docker 镜像门（每周 UTC 03:00 / 手动 dispatch），构建后容器里 healthz 真答一次；js-yaml 校验通过
+- scripts/build.sh 补 pnpm test——发布门不放没测过的 dist 出去
+- scripts/release.sh 1/4 收编 build.sh——CI 与人按同一个按钮
+- 4 门齐整：rust / frontend / package(manual→release.sh) / docker(weekly)

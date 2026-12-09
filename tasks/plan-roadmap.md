@@ -61,10 +61,10 @@
   U4 a11y 基线 → U5 Web 体验补全（U5 依赖 R2 的验收结论）
 
 ### R6: CI 门补全（半天，随 R2 顺路）
-- [ ] `.github/workflows/ci.yml` 加：`cargo test -p studio-serve` 的
+- [x] `.github/workflows/ci.yml` 加：`cargo test -p studio-serve` 的
   集成测试与 `cargo build --release -p studio-sidecar` 冒烟
-- [ ] Docker 镜像构建进 CI（或每周一次的 schedule build，视 runner 时长）
-- [ ] `scripts/build.sh` 作为发布门的唯一入口，CI 调它
+- [x] Docker 镜像构建进 CI（或每周一次的 schedule build，视 runner 时长）
+- [x] `scripts/build.sh` 作为发布门的唯一入口，CI 调它
 
 ## 顺序与总量
 

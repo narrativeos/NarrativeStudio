@@ -7,12 +7,8 @@ cd "$(dirname "$0")/.."
 VERSION=$(grep -A2 '\[workspace.package\]' Cargo.toml | grep '^version' | head -1 | sed 's/.*= *"\(.*\)"/\1/')
 echo "==> 发布版本 v${VERSION}"
 
-echo "==> 1/4 前端构建（Web 面 dist，镜像里要 COPY）"
-cd crates/studio-app
-pnpm install --frozen-lockfile
-pnpm build
-pnpm test
-cd ../..
+echo "==> 1/4 前端 + workspace 构建（build.sh 是发布链里唯一的构建入口）"
+bash scripts/build.sh
 
 echo "==> 2/4 桌面安装包（tauri bundle：.app + .dmg / 安装包）"
 cd crates/studio-app

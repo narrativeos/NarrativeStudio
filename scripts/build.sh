@@ -10,6 +10,9 @@ echo "==> web: pnpm install"
 cd crates/studio-app
 pnpm install --frozen-lockfile
 
+echo "==> web: pnpm test"
+pnpm test
+
 echo "==> web: vite build"
 pnpm build
 
