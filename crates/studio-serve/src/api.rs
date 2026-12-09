@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use axum::extract::{Multipart, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -70,10 +70,11 @@ fn parse_pid(raw: &str) -> Result<Uuid, ApiError> {
 /// The API surface, mounted onto the sidecar router by main.
 pub fn routes() -> Router<Arc<ApiState>> {
     Router::new()
-        .route(
-            "/api/projects",
-            get(list_projects).post(import_project).delete(delete_project),
-        )
+        .route("/api/projects", get(list_projects).post(import_project))
+        // 删除住在自己的路径上——S5 把它挂在 /api/projects 而处理器
+        // 要 Path(id)，Web 面的删除其实从未通过；路由表里每一条都该
+        // 有集成断言看着，今天这条 404 就是欠账的利息。
+        .route("/api/projects/{id}", delete(delete_project))
         .route("/api/projects/{id}/analysis", get(project_analysis))
         .route("/api/projects/{id}/ai", get(project_ai))
         .route("/api/projects/{id}/ai/run", post(run_ai))

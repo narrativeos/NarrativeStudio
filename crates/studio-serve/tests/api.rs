@@ -218,6 +218,24 @@ async fn the_command_face_answers_over_http() {
         .expect("oneshot");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
+    // 删除没被 GET/POST 的链式挂法吃掉——三面共用一条路由表，
+    // 每一面都该在。
+    let response = api::routes()
+        .with_state(Arc::clone(&state))
+        .oneshot(
+            Request::delete(format!("/api/projects/{pid}"))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("oneshot");
+    assert_eq!(response.status(), StatusCode::OK, "DELETE 在场");
+    let (status, body) = get_json(&state, "/api/projects").await;
+    assert_eq!(status, StatusCode::OK);
+    let remaining = body.as_array().expect("array");
+    assert_eq!(remaining.len(), 1, "删掉的该走，导入的还在");
+    assert_eq!(remaining[0]["name"].as_str(), Some("浏览器导讲稿"));
+
     // 坏 id 是 400 带原话，不是 500。
     let (status, body) = get_json(&state, "/api/projects/not-a-uuid/analysis").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
