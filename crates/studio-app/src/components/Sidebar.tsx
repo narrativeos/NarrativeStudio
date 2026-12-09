@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import type { ThemeChoice } from "../lib/theme";
 import type { Project } from "../types";
 import { ScalesIcon, SettingsIcon, TrashIcon } from "./Icon";
@@ -45,18 +46,14 @@ function Sidebar({
   const isCompare = view === "compare";
   const isSettings = view === "settings";
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  // 触发器自己记：Dialog 的 onCloseAutoFocus 只认 <Dialog.Trigger> 的
+  // ref，而这里的垃圾桶不住 Trigger 里（它按行出现，Dialog 在组件根部）
+  // ——空 ref 会把焦点还给 body。谁开的，关了送回谁。
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-  // Escape cancels. A confirmation that only offers a button you have to find
-  // and aim at turns "I changed my mind" into a second act of precision; the
-  // key everyone already reaches for has to work.
-  useEffect(() => {
-    if (!confirmId) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setConfirmId(null);
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmId]);
+
+
+  const confirmName = projects.find((p) => p.project_id === confirmId)?.name ?? "";
 
   return (
     <aside className="w-64 bg-surface-alt border-r border-line flex flex-col">
@@ -108,6 +105,7 @@ function Sidebar({
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
+                    triggerRef.current = e.currentTarget;
                     setConfirmId(p.project_id);
                   }}
                   className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded text-text-muted hover:text-bad hover:bg-fill/50 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-opacity"
@@ -116,35 +114,6 @@ function Sidebar({
                 >
                   <TrashIcon />
                 </button>
-              )}
-              {/* The confirmation belongs to this row, so it appears in it.
-                  Below the whole list it read as a message about the sidebar,
-                  and a long list pushed the two buttons off screen — leaving
-                  the destructive action armed with no cancel in sight. */}
-              {confirmId === p.project_id && (
-                <div className="mx-1 mt-1 mb-2 p-2 rounded-md bg-bad/15 border border-bad/40 text-xs">
-                  <p className="text-bad mb-2">
-                    删除「{p.name}」及其全部导入数据？此操作不可撤销。
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => {
-                        setConfirmId(null);
-                        onDeleteProject(p.project_id);
-                      }}
-                      className="flex-1 px-2 py-1 rounded bg-bad-solid hover:bg-bad/80 text-bad-on-solid"
-                    >
-                      删除
-                    </button>
-                    <button
-                      autoFocus
-                      onClick={() => setConfirmId(null)}
-                      className="flex-1 px-2 py-1 rounded bg-fill hover:bg-fill-strong text-text-muted"
-                    >
-                      取消（Esc）
-                    </button>
-                  </div>
-                </div>
               )}
             </div>
           );
@@ -197,6 +166,57 @@ function Sidebar({
       </div>
 
       <div className="p-3 border-t border-line text-xs text-text-muted">v0.1.0</div>
+
+      {/* 删除确认住 Dialog 不住行内：焦点陷阱、Esc 关闭、关闭后
+          焦点回到触发按钮——这三件手写最容易漏，Radix 白拿。视觉
+          仍然说自己的话（token 体系），Dialog 只给行为不给样式。 */}
+      <Dialog.Root
+        open={confirmId !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmId(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+          <Dialog.Content
+            aria-describedby="delete-project-description"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              triggerRef.current?.focus();
+            }}
+            className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-3rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border border-line bg-surface p-4 shadow-xl"
+          >
+            <Dialog.Title className="text-sm font-semibold text-text">
+              删除项目
+            </Dialog.Title>
+            <Dialog.Description
+              id="delete-project-description"
+              className="mt-2 text-xs text-text-muted"
+            >
+              删除「{confirmName}」及其全部导入数据？此操作不可撤销。
+            </Dialog.Description>
+            <div className="mt-4 flex justify-end gap-2">
+              <Dialog.Close asChild>
+                <button
+                  className="px-3 py-1.5 text-xs rounded-md bg-fill hover:bg-fill-strong text-text-muted"
+                >
+                  取消
+                </button>
+              </Dialog.Close>
+              <button
+                onClick={() => {
+                  const id = confirmId;
+                  setConfirmId(null);
+                  if (id) onDeleteProject(id);
+                }}
+                className="px-3 py-1.5 text-xs rounded-md bg-bad-solid hover:bg-bad/80 text-bad-on-solid"
+              >
+                删除
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </aside>
   );
 }
