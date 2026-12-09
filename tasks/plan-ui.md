@@ -26,25 +26,25 @@ token 体系不受影响。
   对比选择进 URL（勾选状态可分享）
 
 ### U2: 无头组件按需引入（一次一个，用到才装）
-- [ ] 拍板：只装 `@radix-ui/react-*` 单包，不装聚合包；React 19 兼容已确认
-- [ ] Dialog（第一个）：删除项目的确认框——焦点陷阱、Escape 关闭、
+- [x] 拍板：只装 `@radix-ui/react-*` 单包，不装聚合包；React 19 兼容已确认
+- [x] Dialog（第一个）：删除项目的确认框——焦点陷阱、Escape 关闭、
   返回焦点，这三件手写最容易漏
 - [ ] Tooltip（第二个，如需要）：图表标签截断处的完整读数
 - [ ] 其余（Popover / Select / Tabs）按同样纪律：出现真实缺口才装
 - [ ] 永不进：带默认视觉的组件库（shadcn 的组件部分、AntD 等）
 
 ### U3: 设置页表单立起来
-- [ ] 校验前移：endpoint 必须以 `/chat/completions` 结尾的提示、
+- [x] 校验前移：endpoint 必须以 `/chat/completions` 结尾的提示、
   model 非空、key 留空=不修改的显式说明
-- [ ] 错误归位到字段（现在是一根横幅）+ 保存成功/失败的明确反馈
-- [ ] 表单与 `POST /api/llm/config` 的原话错误联动（400 的 error 直接上屏）
+- [x] 错误归位到字段（现在是一根横幅）+ 保存成功/失败的明确反馈
+- [x] 表单与 `POST /api/llm/config` 的原话错误联动（400 的 error 直接上屏）
 
 ### U4: 无障碍基线（系统性约定，不是一次性修补）
-- [ ] 写一份 `docs/frontend.md` 的 a11y 约定：焦点可见环 token、
+- [x] 写一份 `docs/frontend.md` 的 a11y 约定：焦点可见环 token、
   图表 SVG 的 `role="img"` + `aria-label` 读数摘要、面板标题层级
   （h1 页面 / h2 区 / h3 卡）、跳过链接
-- [ ] 按约定过一遍现有 14 处 aria/role 与手写 SVG 图表，补齐缺口
-- [ ] 键盘走查清单进 OPERATIONS.md：不看鼠标能否完成 读列表→分析→
+- [x] 按约定过一遍现有 14 处 aria/role 与手写 SVG 图表，补齐缺口
+- [x] 键盘走查清单进 OPERATIONS.md：不看鼠标能否完成 读列表→分析→
   生成 AI→看报告→设置 全链路
 
 ### U5: Web 体验补全（依赖 U1 的路由）

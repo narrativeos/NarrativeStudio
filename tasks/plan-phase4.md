@@ -32,22 +32,22 @@ Markdown 与页面一致。
 §6.5.2 表格 8 任务中叙事弧线 / 主题 / 作者声音已落地，剩：**角色弧线、
 冲突分析、情节线提取、关键建议、关注点生成**。
 
-- [ ] Task B1: 5 个 prompt 构建器（studio-analysis，纯函数 + 快照测试）。
+- [x] Task B1: 5 个 prompt 构建器（studio-analysis，纯函数 + 快照测试）。
   输入全部取自既有 Stats 结构体不重算；门与统计侧同源：
   - 角色弧线：PERSON 实体 + 相关段落；无实体 → `None` 带 reason
   - 冲突：冲突相关段落（conflict.rs 已有定位）
   - 情节线：实体关系 + 章节内容（plot.rs）
   - 关键建议：T0/T1 结果摘要（assessment 维度 + checklist 摘要）
   - 关注点：异常检测结果（checklist / explicit / cliche 命中）
-- [ ] Task B2: Deep 接线——5 个新缓存维度（`char-ai` / `conflict-ai` /
+- [x] Task B2: Deep 接线——5 个新缓存维度（`char-ai` / `conflict-ai` /
   `plot-ai` / `advice-ai` / `concerns-ai`，score NULL、prompt_version 入
   payload）+ 复用 3 个 Quick 维度；按拍板 2/3 决定并发与触发；8 任务各自
   tagged，`ai-progress` 事件沿用
-- [ ] Task B3: UI——分析页 AI 开关升级「AI 分析（Deep，8 项）」；5 个新
+- [x] Task B3: UI——分析页 AI 开关升级「AI 分析（Deep，8 项）」；5 个新
   AiPanel 落在对应 Section（角色 / 冲突 / 情节 / 建议 / 关注点）；
   `*_ai` 新字段照旧当可选
 - [x] Task B4: 对比页 / 导出带 Deep 维度（八维全并排，未生成不折叠不丢书；compare 导出五新字段 + 五节 + 新测试）
-- [ ] Task B5: 文档同步（§6.5.2 状态注、§6.5.4 L2 并发表述核对、
+- [x] Task B5: 文档同步（§6.5.2 状态注、§6.5.4 L2 并发表述核对、
   development.md 命令与缓存维度表）
 
 **Verification:** golden 逐字节不变；Deep 一次 8 任务全 tagged 落缓存；

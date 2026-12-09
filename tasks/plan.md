@@ -1,5 +1,9 @@
 # Implementation Plan: 作者声音 LLM 半边（T2 档 Quick：文风/弧线/主题）
 
+> 完卷追记（2026-12-09 批量翻checkbox）：本计划全部落地于 Phase 4 之前
+> 的提交链（Quick 三任务 / 对比只读缓存 / 报告 AI 章节），checkbox 是
+> 后来补翻的。
+
 ## Overview
 
 把 `LlmTier` 从合约接到实现：`analyze_project` 增加可选 LLM 档，`Quick` = 恰好 3 个任务——**作者声音文风描述、叙事弧线识别、主题提取**（与 `studio-core` 里 `LlmTier::Quick` 注释「3 LLM tasks」一致），各自产出 AI 描述，进缓存、UI、对比页与报告。铁律不变：AI 文本是**描述**不是测量——不参与评分、不进清单、UI/报告上与统计口径明确分开；LLM 失败不阻塞统计结果。
@@ -25,30 +29,30 @@
 
 ### Phase 1: Foundation（高风险项先做）
 
-- [ ] Task 1: LLM 客户端与配置（studio-app，DuckDB settings）
-- [ ] Task 2: voice 文风 prompt 构建器（studio-analysis，纯函数）
-- [ ] Task 3: arc / theme prompt 构建器（复用 Task 2 骨架）
+- [x] Task 1: LLM 客户端与配置（studio-app，DuckDB settings）
+- [x] Task 2: voice 文风 prompt 构建器（studio-analysis，纯函数）
+- [x] Task 3: arc / theme prompt 构建器（复用 Task 2 骨架）
 
 ### Checkpoint: Foundation
-- [ ] `cargo test` 通过；mock 端点跑通一次 chat completion；三个 prompt 快照测试稳定
+- [x] `cargo test` 通过；mock 端点跑通一次 chat completion；三个 prompt 快照测试稳定
 
 ### Phase 2: 接线
 
-- [ ] Task 4: analyze_project 接 LlmTier::Quick（3 任务并行 + 三缓存维度 + 失败不阻塞）
-- [ ] Task 5: UI —— 设置页 + 作者声音面板 AI 区
-- [ ] Task 6: UI —— 弧线 / 主题面板的 AI 标注区
+- [x] Task 4: analyze_project 接 LlmTier::Quick（3 任务并行 + 三缓存维度 + 失败不阻塞）
+- [x] Task 5: UI —— 设置页 + 作者声音面板 AI 区
+- [x] Task 6: UI —— 弧线 / 主题面板的 AI 标注区
 
 ### Checkpoint: Core Features
-- [ ] 默认档结果与今天逐字节一致（compare_check 守门）；AI 档三任务端到端；断网/坏 key 时统计区不受影响
+- [x] 默认档结果与今天逐字节一致（compare_check 守门）；AI 档三任务端到端；断网/坏 key 时统计区不受影响
 
 ### Phase 3: 对比、导出与文档
 
-- [ ] Task 7: 双书对比并排 AI 文风描述（只读缓存）
-- [ ] Task 8: 报告导出带 AI 章节（Markdown→HTML/PDF 自动跟随；知识球不含）
-- [ ] Task 9: 文档同步（development.md §6.x 口径 + product-design.md §6.5.2/M4 + studio-core 注释核对）
+- [x] Task 7: 双书对比并排 AI 文风描述（只读缓存）
+- [x] Task 8: 报告导出带 AI 章节（Markdown→HTML/PDF 自动跟随；知识球不含）
+- [x] Task 9: 文档同步（development.md §6.x 口径 + product-design.md §6.5.2/M4 + studio-core 注释核对）
 
 ### Checkpoint: Complete
-- [ ] 全部验收标准满足，可供人评审
+- [x] 全部验收标准满足，可供人评审
 
 ## 任务明细
 
@@ -62,8 +66,8 @@
 - 密钥不出现在任何日志、报告与错误信息里
 
 **Verification:**
-- [ ] `cargo test -p studio-app`（本地 mock server 一次请求-响应）
-- [ ] 手动：假端点报错路径返回可读 Llm 错误
+- [x] `cargo test -p studio-app`（本地 mock server 一次请求-响应）
+- [x] 手动：假端点报错路径返回可读 Llm 错误
 
 **Dependencies:** None | **Files:** `crates/studio-app/src-tauri/src/llm.rs`(新)、`src-tauri/src/commands/*`、`crates/studio-storage/src/*`、`Cargo.toml` | **Scope:** M
 
@@ -74,7 +78,7 @@
 - 输入相同 → 输出逐字符相同（快照测试）；不足 600 字返回 `None`（与 `MIN_CHARS_FOR_FINDINGS` 同一口径）
 
 **Verification:**
-- [ ] `cargo test -p studio-analysis`（快照 + 过短用例）
+- [x] `cargo test -p studio-analysis`（快照 + 过短用例）
 
 **Dependencies:** None | **Files:** `crates/studio-analysis/src/ai_prompts.rs`(新)、`src/lib.rs` | **Scope:** S
 
@@ -88,7 +92,7 @@
 - 均快照测试；输出要求含「引用证据用章节名」以便 UI 跳转
 
 **Verification:**
-- [ ] `cargo test -p studio-analysis`
+- [x] `cargo test -p studio-analysis`
 
 **Dependencies:** 2 | **Files:** `crates/studio-analysis/src/ai_prompts.rs` | **Scope:** M
 
@@ -100,8 +104,8 @@
 - 后台执行 + `ai-progress` 事件，不锁 UI；单任务失败只影响自己
 
 **Verification:**
-- [ ] `compare_check` 不带 flag 输出与 main 逐位一致
-- [ ] 手动：真端点跑一次，二次 analyze 命中缓存不再出网；只让 theme 任务失败，另两个正常
+- [x] `compare_check` 不带 flag 输出与 main 逐位一致
+- [x] 手动：真端点跑一次，二次 analyze 命中缓存不再出网；只让 theme 任务失败，另两个正常
 
 **Dependencies:** 1, 2, 3 | **Files:** `src-tauri/src/commands/analyze.rs`、`crates/studio-storage/src/*`、`crates/studio-core/src/analysis.rs`（仅注释核对） | **Scope:** M
 
@@ -113,8 +117,8 @@
 - `VoiceSection` 新 Panel：描述 + model/时间 + 「AI 生成，非测量；不参与评分与清单」；失败态可重试；`types.ts` / `analysis-shape.ts` 把三个 `*_ai` 字段当**可选**（旧缓存缺它不算坏形状）
 
 **Verification:**
-- [ ] `analysis-shape.test.ts` 补「缺/null `*_ai` 不误报」
-- [ ] 手动：未启用/成功/失败三态检查
+- [x] `analysis-shape.test.ts` 补「缺/null `*_ai` 不误报」
+- [x] 手动：未启用/成功/失败三态检查
 
 **Dependencies:** 4 | **Files:** `src/components/analysis/VoiceSection.tsx`、`src/types.ts`、`src/lib/analysis-shape.ts`(+test)、设置页组件 | **Scope:** M
 
@@ -125,7 +129,7 @@
 - 证据章节名点击跳回对应章节锚点
 
 **Verification:**
-- [ ] 手动：三态 + 跳转检查
+- [x] 手动：三态 + 跳转检查
 
 **Dependencies:** 5 | **Files:** 弧线/主题 Section 组件 | **Scope:** S
 
@@ -139,7 +143,7 @@
 - 弧线/主题对比默认**不**展示 AI（保持数字对比纯度，候选后置）
 
 **Verification:**
-- [ ] 手动：两书都有/一本缺失两态检查 + 导出检查
+- [x] 手动：两书都有/一本缺失两态检查 + 导出检查
 - **Dependencies:** 4, 5 | **Files:** compare 视图组件、compare 导出 | **Scope:** M
 
 ### Task 8: 报告导出带 AI 章节
@@ -149,7 +153,7 @@
 - 失败/skipped 任务在节内注明状态，与 UI 口径一致
 
 **Verification:**
-- [ ] 导出一次报告，Markdown/HTML/PDF 三处一致
+- [x] 导出一次报告，Markdown/HTML/PDF 三处一致
 
 **Dependencies:** 4 | **Files:** `crates/studio-report/src/*` | **Scope:** S
 
