@@ -179,6 +179,14 @@ function App() {
 
   return (
     <div className="flex h-screen w-screen">
+      {/* 跳过链接：hash 路由下 href="#main" 会被路由当新地址，所以不导航、
+          只移焦点——屏幕阅读器/键盘用户第一个 Tab 落在它身上，回车直达。 */}
+      <button
+        onClick={() => document.getElementById("main")?.focus()}
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:px-3 focus:py-2 focus:rounded-md focus:bg-accent focus:text-white"
+      >
+        跳到主内容
+      </button>
       <Sidebar
         projects={projects}
         view={view}
@@ -194,7 +202,7 @@ function App() {
         onOpenSettings={openSettings}
         onExitSettings={exitSettings}
       />
-      <main className="flex-1 overflow-auto">
+      <main id="main" tabIndex={-1} className="flex-1 overflow-auto focus:outline-none">
         {/* The padding lives inside the scroller rather than on it: a sticky
             element offsets from the scrollport's padding edge, so padding on
             `main` itself would leave a band above the dimension bar that the

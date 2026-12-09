@@ -17,4 +17,5 @@
 | [development.md](development.md) | NarrativeStudio 开发文档（v0.1.0） |
 | [API.md](API.md) | 测量面 + 命令面端点参考 |
 | [MCP.md](MCP.md) | agent 面：六个工具、铁律形态、共存提醒 |
-| [OPERATIONS.md](OPERATIONS.md) | 三种跑法 / 故障处置 / 缓存重试语义 |
+| [OPERATIONS.md](OPERATIONS.md) | 三种跑法 / 故障处置 / 缓存重试语义 / 键盘走查 |
+| [frontend.md](frontend.md) | 前端约定：无障碍基线 / 对话框 / 组件库边界 / 测试约定 |

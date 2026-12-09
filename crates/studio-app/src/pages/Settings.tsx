@@ -110,9 +110,12 @@ function Settings() {
               placeholder="https://…/v1/chat/completions"
               spellCheck={false}
               aria-invalid={fieldErrors.endpoint ? true : undefined}
+              aria-describedby={fieldErrors.endpoint ? "llm-endpoint-error" : undefined}
             />
             {fieldErrors.endpoint && (
-              <span className="mt-1 block text-bad">{fieldErrors.endpoint}</span>
+              <span id="llm-endpoint-error" className="mt-1 block text-bad">
+                {fieldErrors.endpoint}
+              </span>
             )}
           </label>
           <label className="block text-xs">
@@ -127,8 +130,13 @@ function Settings() {
               placeholder="例如 deepseek-chat"
               spellCheck={false}
               aria-invalid={fieldErrors.model ? true : undefined}
+              aria-describedby={fieldErrors.model ? "llm-model-error" : undefined}
             />
-            {fieldErrors.model && <span className="mt-1 block text-bad">{fieldErrors.model}</span>}
+            {fieldErrors.model && (
+              <span id="llm-model-error" className="mt-1 block text-bad">
+                {fieldErrors.model}
+              </span>
+            )}
           </label>
           <label className="block text-xs">
             <span className="text-text-muted">API 密钥</span>
