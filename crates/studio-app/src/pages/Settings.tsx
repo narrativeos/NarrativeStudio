@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../lib/api";
+import { mapBackendError, validateLlmForm, type LlmFormErrors } from "../lib/llm-form";
 import { Panel, SectionTitle } from "../components/Cards";
 import type { LlmConfigView } from "../types";
 
@@ -22,6 +23,9 @@ function Settings() {
   const [saving, setSaving] = useState(false);
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 校验前移：错误归位到字段——哪根字段的责任出现在哪根下面，
+  // 对不上字段的后端原话才留在横幅里。
+  const [fieldErrors, setFieldErrors] = useState<LlmFormErrors>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -41,7 +45,19 @@ function Settings() {
     };
   }, []);
 
+  /** 改动即销错：用户开始改这根字段，这根字段的错就不该还亮着。 */
+  function clearError(field: keyof LlmFormErrors) {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  }
+
   async function save() {
+    const validation = validateLlmForm(endpoint, model);
+    if (validation.endpoint || validation.model) {
+      setFieldErrors(validation);
+      setSavedNote(null);
+      return; // 形状不对的表单不出门
+    }
+    setFieldErrors({});
     setSaving(true);
     setSavedNote(null);
     setError(null);
@@ -59,7 +75,9 @@ function Settings() {
       setApiKey("");
       setSavedNote("已保存。");
     } catch (e) {
-      setError(String(e));
+      const mapped = mapBackendError(String(e));
+      setFieldErrors(mapped.field ? { [mapped.field]: mapped.banner } : {});
+      if (!mapped.field) setError(mapped.banner);
     } finally {
       setSaving(false);
     }
@@ -85,20 +103,32 @@ function Settings() {
             <input
               className={inputClass}
               value={endpoint}
-              onChange={(e) => setEndpoint(e.target.value)}
+              onChange={(e) => {
+                setEndpoint(e.target.value);
+                clearError("endpoint");
+              }}
               placeholder="https://…/v1/chat/completions"
               spellCheck={false}
+              aria-invalid={fieldErrors.endpoint ? true : undefined}
             />
+            {fieldErrors.endpoint && (
+              <span className="mt-1 block text-bad">{fieldErrors.endpoint}</span>
+            )}
           </label>
           <label className="block text-xs">
             <span className="text-text-muted">模型名</span>
             <input
               className={inputClass}
               value={model}
-              onChange={(e) => setModel(e.target.value)}
+              onChange={(e) => {
+                setModel(e.target.value);
+                clearError("model");
+              }}
               placeholder="例如 deepseek-chat"
               spellCheck={false}
+              aria-invalid={fieldErrors.model ? true : undefined}
             />
+            {fieldErrors.model && <span className="mt-1 block text-bad">{fieldErrors.model}</span>}
           </label>
           <label className="block text-xs">
             <span className="text-text-muted">API 密钥</span>
