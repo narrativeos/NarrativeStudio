@@ -88,3 +88,5 @@ fix(storage) 缓存写入改 upsert ✅（真库踩中 DuckDB 唯一索引删除
 R3 MCP server ✅（studio-mcp crate + 六工具 + stdio 真库验收 + .mcp.json 样例 + docs/MCP.md）
 
 R4 导入上云 ✅（multipart 路由 + pipeline 导入相位 + Home Web 分支；真浏览器 741KB 书稿上传→分析渲染验收）
+
+U1 路由 ✅（lib/router.ts 手写 hash 路由 + 9 项测试；深链接/刷新保持/前进后退/勾选进 URL 真浏览器验收）

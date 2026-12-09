@@ -6,16 +6,20 @@ import Analysis from "./pages/Analysis";
 import Compare from "./pages/Compare";
 import Settings from "./pages/Settings";
 import { readBridge } from "./lib/bridge";
+import { useRoute } from "./lib/router";
 import { applyTheme, readChoice, writeChoice, type ThemeChoice } from "./lib/theme";
 import type { Project } from "./types";
 
-type View = "home" | "project" | "compare" | "settings";
-
 function App() {
-  const [view, setView] = useState<View>("home");
+  // 路由就是导航：view / selectedProjectId / compareSelection 三根线
+  // 都从 URL 来——刷新停在原页、深链接可分享、后退键可用。React 里
+  // 不再存第二份真相。
+  const { route, navigate } = useRoute();
+  const view = route.page;
+  const selectedProjectId = route.page === "project" ? route.id : null;
+  const compareSelection =
+    route.page === "compare" ? new Set(route.ids) : new Set<string>();
   const [projects, setProjects] = useState<Project[]>([]);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [compareSelection, setCompareSelection] = useState<Set<string>>(new Set());
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() =>
     readChoice(localStorage),
   );
@@ -102,9 +106,8 @@ function App() {
   async function deleteProject(id: string) {
     try {
       await invoke("delete_project", { projectId: id });
-      if (selectedProjectId === id) {
-        setSelectedProjectId(null);
-        setView("home");
+      if (route.page === "project" && route.id === id) {
+        navigate({ page: "home" });
       }
       await loadProjects();
     } catch (e) {
@@ -112,37 +115,41 @@ function App() {
     }
   }
 
-  const selectProject = useCallback((id: string) => {
-    setSelectedProjectId(id);
-    setView("project");
-  }, []);
+  const selectProject = useCallback(
+    (id: string) => navigate({ page: "project", id }),
+    [navigate],
+  );
 
-  const goHome = useCallback(() => {
-    setView("home");
-    setSelectedProjectId(null);
-  }, []);
+  const goHome = useCallback(() => navigate({ page: "home" }), [navigate]);
 
-  const enterCompare = useCallback(() => setView("compare"), []);
+  const enterCompare = useCallback(
+    () =>
+      navigate({
+        page: "compare",
+        ids: route.page === "compare" ? route.ids : [],
+      }),
+    [navigate, route],
+  );
 
   // Settings is its own view rather than a modal: the LLM form is the only
   // form that must survive while the project pages stay put underneath.
-  const openSettings = useCallback(() => setView("settings"), []);
+  const openSettings = useCallback(
+    () => navigate({ page: "settings" }),
+    [navigate],
+  );
 
-  const exitSettings = useCallback(() => setView("home"), []);
+  const exitSettings = useCallback(() => navigate({ page: "home" }), [navigate]);
 
-  const exitCompare = useCallback(() => {
-    setCompareSelection(new Set());
-    setView("home");
-  }, []);
+  const exitCompare = useCallback(() => navigate({ page: "home" }), [navigate]);
 
-  const toggleCompare = useCallback((id: string) => {
-    setCompareSelection((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
+  const toggleCompare = useCallback(
+    (id: string) => {
+      const ids = route.page === "compare" ? route.ids : [];
+      const next = ids.includes(id) ? ids.filter((v) => v !== id) : [...ids, id];
+      navigate({ page: "compare", ids: next });
+    },
+    [navigate, route],
+  );
 
   if (bridge === "none" && !httpBridge) {
     // Its own page rather than a banner, because a banner leaves an empty project

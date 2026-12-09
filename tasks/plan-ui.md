@@ -16,13 +16,13 @@ token 体系不受影响。
 ## 切片（依赖序，每片可独立提交）
 
 ### U1: 路由（先做——它解锁深链接，Web 面第一个真实需求）
-- [ ] 手写 hash 路由，不引 react-router：`lib/router.ts` 纯函数
+- [x] 手写 hash 路由，不引 react-router：`lib/router.ts` 纯函数
   （`parseHash` / `buildHash` / `useRoute`），~80 行 + 单测
-- [ ] 路由表：`#/` 首页 · `#/project/{id}` 分析 · `#/compare?ids=a,b` 对比 ·
+- [x] 路由表：`#/` 首页 · `#/project/{id}` 分析 · `#/compare?ids=a,b` 对比 ·
   `#/settings` 设置；未知 hash 回 `#/` 不白屏
-- [ ] App.tsx 的 7 处 `setView` 换成导航函数；`selectProject`/
+- [x] App.tsx 的 7 处 `setView` 换成导航函数；`selectProject`/
   `toggleCompare` 写 URL；浏览器前进/后退可用
-- [ ] 验收：刷新停在原页；把 `#/project/{id}` 发给同事能打开；
+- [x] 验收：刷新停在原页；把 `#/project/{id}` 发给同事能打开；
   对比选择进 URL（勾选状态可分享）
 
 ### U2: 无头组件按需引入（一次一个，用到才装）
