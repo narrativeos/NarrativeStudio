@@ -12,6 +12,7 @@
  */
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { detectBridge } from "./bridge";
+import { setOffline } from "./online";
 
 export function isTauri(): boolean {
   return (
@@ -58,7 +59,10 @@ async function httpInvoke<T>(
   let res: Response;
   try {
     res = await fetch(url, init);
+    setOffline(false);
   } catch {
+    // 桥这层只广播「现在通不通」；怎么说一次是界面决定的事。
+    setOffline(true);
     throw new Error(
       "连不上 API 服务——studio-sidecar 在跑吗？（默认 http://127.0.0.1:4808，开发时经 vite 代理）",
     );

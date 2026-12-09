@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "./lib/api";
 import Sidebar from "./components/Sidebar";
 import Home from "./pages/Home";
@@ -7,6 +7,8 @@ import Compare from "./pages/Compare";
 import Settings from "./pages/Settings";
 import { readBridge } from "./lib/bridge";
 import { useRoute } from "./lib/router";
+import { documentTitle } from "./lib/title";
+import { isOffline, setOffline, subscribeOnline } from "./lib/online";
 import { applyTheme, readChoice, writeChoice, type ThemeChoice } from "./lib/theme";
 import type { Project } from "./types";
 
@@ -31,6 +33,16 @@ function App() {
   // studio-serve 的 /api 命令面跑（开发时经 vite 代理，部署时同源）。
   // 探测一次，探测到了就走 api.ts 的第二条桥，不再摆那页解释。
   const [httpBridge, setHttpBridge] = useState(false);
+  // 探测还在路上时别摆解释页——浏览器里那一闪的解释页读起来像坏了，
+  // 其实是门还没探完。pending 期间摆骨架，探完再定性。
+  const [probeSettled, setProbeSettled] = useState(false);
+  const offline = useSyncExternalStore(subscribeOnline, isOffline, isOffline);
+
+  // 页面标题跟着路由走：浏览器把标题当历史记录的铭牌，十几个标签页
+  // 里全是基名时只能靠猜。
+  useEffect(() => {
+    document.title = documentTitle(route, projects);
+  }, [route, projects]);
 
   // The pick lives in React; the OS preference lives in a media query that can
   // change while the window is open, so both are re-applied together.
@@ -97,11 +109,32 @@ function App() {
       })
       .catch(() => {
         /* 连不上就是连不上：解释页继续摆着 */
+      })
+      .finally(() => {
+        if (!cancelled) setProbeSettled(true);
       });
     return () => {
       cancelled = true;
     };
   }, [bridge]);
+
+  // 离线重连：离线态下每 5 秒戳一次，戳通了自己把门打开、把列表
+  // 重新读回来——常驻横幅的另一半是它真的会消失。
+  useEffect(() => {
+    if (!offline || bridge !== "none") return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch("/api/projects");
+        if (res.ok) {
+          setOffline(false);
+          await loadProjects();
+        }
+      } catch {
+        /* 还是不通：横幅继续摆着 */
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [offline, bridge, loadProjects]);
 
   async function deleteProject(id: string) {
     try {
@@ -150,6 +183,20 @@ function App() {
     },
     [navigate, route],
   );
+
+  if (bridge === "none" && !probeSettled) {
+    // 探测期骨架：探测本身是一次无害的 GET，本地几百毫秒——骨架
+    // 闪一下就过去，好过解释页闪一下又消失。
+    return (
+      <div className="p-6" aria-busy="true">
+        <div className="max-w-2xl space-y-3">
+          <div className="h-8 w-64 rounded-md bg-fill/60 animate-pulse" />
+          <div className="h-24 rounded-md bg-fill/40 animate-pulse" />
+          <div className="h-24 rounded-md bg-fill/40 animate-pulse" />
+        </div>
+      </div>
+    );
+  }
 
   if (bridge === "none" && !httpBridge) {
     // Its own page rather than a banner, because a banner leaves an empty project
@@ -208,6 +255,17 @@ function App() {
             `main` itself would leave a band above the dimension bar that the
             page scrolls through. */}
         <div className="p-6">
+          {offline && bridge === "none" && (
+            <div
+              role="status"
+              className="mb-4 flex items-center gap-3 p-3 rounded-lg border border-warn/40 bg-warn/15 text-sm text-warn"
+            >
+              <span className="flex-1">
+                API 服务离线——studio-sidecar 掉线了。每 5 秒重连一次，
+                戳通会自动恢复并重新读回列表。
+              </span>
+            </div>
+          )}
           {problem && (
             <div
               role="alert"
