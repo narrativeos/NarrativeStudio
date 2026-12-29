@@ -69,6 +69,17 @@ U3 设置页表单 → U4 a11y 基线 → U5 Web 体验补全。总计 ~2.5 天�
 
 ---
 
+## 420 对口型双轨选型（设计稿已立：420-design.md）
+
+420 对口型 双轨评估——A 真人照片/视频系、B 2D/3D 数字化系。
+设计稿落 `tasks/420-design.md`（420 分支 feat-lip-sync-video），三节立账：
+
+- 设计稿 ① channel 接口位：口型通道请求收口 8405 编排层第 6 接口位（帧调度），realtime 档出可选 lipsync 帧字段、offline 档出整段时间线；lipsync-contract@1 进 SidecarRegistry 契约枚举
+- 设计稿 ② 形象注册：能力行 `voice.lipsync.<engine>:on-demand` 进 100 画像侧车档；形象注册表（track/assets/capabilities/license/status）+ NarrativeStudio 侧形象↔PERSON 实体绑定（ent:<16hex> 经 knowsphere metadata 携带）
+- 设计稿 ③ 延迟账：显存预算/推理延迟/端到端帧延迟/降级路径 四栏 × B realtime/B offline/A realtime/A offline 四行；B realtime 显存账 2–4 GiB → MB 级
+- 判据核验：B 肢体同步扩展（骨骼重定向 + 已登记 BlazePose 感知侧车）与实时性（CPU 参数帧 vs GPU 扩散渲染）**两条件均成立 → 弃 A 为主轨**，A 转 historical 对照行登记
+- [ ] 落地验收四条见 420-design.md 尾节；B realtime 两个 UNMEASURED 数待 W 系列测量窗回填
+
 ## 总路线（plan-roadmap.md）——把散落欠账排成一条线
 
 R1 Deep token 实测回填（半天）→ R2 Web 面真浏览器验收 + 保存接线（1 天）→
