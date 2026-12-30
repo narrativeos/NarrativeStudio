@@ -78,7 +78,7 @@ U3 设置页表单 → U4 a11y 基线 → U5 Web 体验补全。总计 ~2.5 天�
 - 设计稿 ② 形象注册：能力行 `voice.lipsync.<engine>:on-demand` 进 100 画像侧车档；形象注册表（track/assets/capabilities/license/status）+ NarrativeStudio 侧形象↔PERSON 实体绑定（ent:<16hex> 经 knowsphere metadata 携带）
 - 设计稿 ③ 延迟账：显存预算/推理延迟/端到端帧延迟/降级路径 四栏 × B realtime/B offline/A realtime/A offline 四行；B realtime 显存账 2–4 GiB → MB 级
 - 判据核验：B 肢体同步扩展（骨骼重定向 + 已登记 BlazePose 感知侧车）与实时性（CPU 参数帧 vs GPU 扩散渲染）**两条件均成立 → 弃 A 为主轨**，A 转 historical 对照行登记
-- [ ] 落地验收四条见 420-design.md 尾节；B realtime 两个 UNMEASURED 数待 W 系列测量窗回填
+- [ ] 落地验收四条见 420-design.md 尾节；B realtime 两数已实测回填（459，2026-12-30：541 fps 持续 / 首帧 114 ms 冷 7 ms 热 / 逐帧 p50 1.54 ms，结论「可弃 A」成立；A 对照 MuseTalk 17.8 fps / 440 ms / 7 GB 显存，三维度全输）——见 420-design.md ③.1 实测回填
 
 ## 总路线（plan-roadmap.md）——把散落欠账排成一条线
 
